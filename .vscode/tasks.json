@@ -1,0 +1,34 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Start Local Web Server (5500)",
+      "type": "shell",
+      "isBackground": true,
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        "Get-CimInstance Win32_Process -Filter \"CommandLine LIKE '%http.server%5500%'\" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; Write-Output 'Starting MUCE server...'; & python -u -m http.server 5500 --bind 127.0.0.1"
+      ],
+      "presentation": {
+        "reveal": "silent",
+        "panel": "shared"
+      },
+      "problemMatcher": {
+        "owner": "muce-server",
+        "pattern": {
+          "regexp": "^(dummy)$",
+          "message": 1
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "Starting MUCE server",
+          "endsPattern": "Serving HTTP on"
+        }
+      }
+    }
+  ]
+}
