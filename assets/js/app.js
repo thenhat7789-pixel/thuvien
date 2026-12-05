@@ -17,12 +17,21 @@
     'members',
     'members/new',
     'members/edit',
-    'recommend',
     'overdue',
     'loans',
     'loans/new',
-    'accounts',
   ]);
+
+  function isStaffOrAdmin(auth) {
+    return Boolean(auth && auth.loggedIn && (auth.role === 'admin' || auth.role === 'staff'));
+  }
+
+  function defaultHomeHash(auth) {
+    if (!auth || !auth.loggedIn) return '#login';
+    if (auth.role === 'admin' || auth.role === 'staff') return '#dashboard';
+    const member = global.MuceStore.syncLoggedInStudentMember(auth);
+    return member ? '#student-books' : '#student-register';
+  }
 
   function updateCloudBadge(status) {
     const badge = document.getElementById('cloudSyncBadge');
@@ -120,9 +129,23 @@
       badge.style.opacity = overdueCount > 0 ? '1' : '0.7';
     }
 
+    const isStaff = isStaffOrAdmin(auth);
+    const isStudent = auth.loggedIn && auth.role === 'student';
+
     const navLinks = document.querySelectorAll('#mainNavLinks .nav-link');
     navLinks.forEach((link) => {
       const route = link.getAttribute('data-route');
+      const li = link.closest('.nav-item');
+      if (li) {
+        if (isStudent) {
+          li.style.display = (route === 'student' || route === 'recommend') ? '' : 'none';
+        } else {
+          li.style.display = '';
+        }
+      }
+      if (route === 'student') {
+        link.setAttribute('href', (isStudent && global.MuceStore.getStudentId()) ? '#student-books' : '#student-register');
+      }
       let isActive = false;
       if (route === 'dashboard' && path === 'dashboard') isActive = true;
       else if (route === 'books' && (path.startsWith('books') || path === 'categories')) isActive = true;
@@ -137,13 +160,15 @@
     const authArea = document.getElementById('navAuthArea');
     if (authArea) {
       if (auth.loggedIn) {
-        const modeLabel = auth.mode === 'firebase' ? 'Firebase Auth' : 'Cán bộ Demo';
+        const roleText = auth.role === 'admin'
+          ? (auth.mode === 'demo' ? 'Admin Demo' : 'Quản trị viên')
+          : (auth.role === 'staff' ? 'Cán bộ thư viện' : 'Sinh viên');
         authArea.innerHTML = `
           <div class="d-none d-xl-flex flex-column text-end me-2 text-white-50" style="line-height: 1.2;">
             <span class="text-white fw-bold" style="font-size: 0.85rem;">${auth.username}</span>
-            <span style="font-size: 0.7rem;">${modeLabel}</span>
+            <span style="font-size: 0.7rem;">${roleText}</span>
           </div>
-          <a class="btn btn-sm btn-outline-light" href="#accounts" title="Quản lý tài khoản & đổi mật khẩu">
+          <a class="btn btn-sm btn-outline-light" href="#accounts" title="${isStaff && auth.role === 'admin' ? 'Quản lý tài khoản & phân quyền' : 'Tài khoản cá nhân'}">
             <i class="bi bi-person-gear"></i> Tài khoản
           </a>
           <button class="btn btn-sm btn-light" type="button" id="btnStaffLogout">
@@ -153,7 +178,7 @@
       } else {
         authArea.innerHTML = `
           <a class="btn btn-sm btn-light" href="#login">
-            <i class="bi bi-box-arrow-in-right"></i> Đăng nhập cán bộ
+            <i class="bi bi-box-arrow-in-right"></i> Đăng nhập
           </a>
         `;
       }
@@ -282,11 +307,28 @@
     const auth = global.MuceStore.getAuth();
     const { path, params } = parseHash();
 
-    if (isStaffProtected(path) && !auth.loggedIn) {
+    if (path === 'accounts' && !auth.loggedIn) {
+      setFlash('warning', 'Vui lòng đăng nhập để xem thông tin tài khoản.');
+      navigate('#login');
+      return;
+    }
+
+    if (path === 'recommend' && !auth.loggedIn) {
+      setFlash('warning', 'Vui lòng đăng nhập để sử dụng Gợi ý sách AI.');
+      navigate('#login');
+      return;
+    }
+
+    if (isStaffProtected(path) && !isStaffOrAdmin(auth)) {
+      if (auth.loggedIn && auth.role === 'student') {
+        setFlash('warning', 'Tài khoản Sinh viên chỉ truy cập Cổng Sinh viên và Gợi ý AI.');
+        navigate(defaultHomeHash(auth));
+        return;
+      }
       updateNavbar('login', state);
       renderFlash();
       destroyCharts();
-      document.title = 'Đăng nhập Quản trị viên | Thư viện MUCE';
+      document.title = 'Đăng nhập | Thư viện MUCE';
       document.getElementById('appView').innerHTML = global.MuceViews.renderLogin();
       return;
     }
@@ -299,10 +341,10 @@
 
     if (path === 'login') {
       if (auth.loggedIn) {
-        navigate('#dashboard');
+        navigate(defaultHomeHash(auth));
         return;
       }
-      document.title = 'Đăng nhập Quản trị viên | Thư viện MUCE';
+      document.title = 'Đăng nhập | Thư viện MUCE';
       appView.innerHTML = global.MuceViews.renderLogin();
     } else if (path === 'dashboard') {
       document.title = 'Bảng điều khiển Thống kê | Thư viện MUCE';
@@ -347,11 +389,25 @@
       document.title = 'Sửa bạn đọc | Thư viện MUCE';
       appView.innerHTML = global.MuceViews.renderMemberForm(member);
     } else if (path === 'recommend') {
+      const effectiveParams = { ...params };
+      if (!effectiveParams.member && auth.loggedIn && auth.role === 'student') {
+        const sid = global.MuceStore.getStudentId();
+        if (sid) effectiveParams.member = String(sid);
+      }
       document.title = 'Hệ thống Gợi ý Sách Thông minh (AI) | Thư viện MUCE';
-      appView.innerHTML = global.MuceViews.renderRecommend(state, params);
+      appView.innerHTML = global.MuceViews.renderRecommend(state, effectiveParams);
     } else if (path === 'student-register') {
+      if (auth.loggedIn && auth.role === 'student') {
+        const linked = global.MuceStore.syncLoggedInStudentMember(auth);
+        if (linked) {
+          navigate('#student-books');
+          return;
+        }
+      }
       document.title = 'Cổng Sinh viên Tự mượn sách | Thư viện MUCE';
-      appView.innerHTML = global.MuceViews.renderStudentRegister();
+      appView.innerHTML = global.MuceViews.renderStudentRegister(
+        auth.loggedIn ? { name: auth.username, faculty: auth.faculty, className: auth.className, phone: auth.phone } : {}
+      );
     } else if (path === 'student-books') {
       const studentId = global.MuceStore.getStudentId();
       const member = state.members.find((m) => m.id === studentId);
@@ -373,9 +429,9 @@
       document.title = 'Tạo phiếu mượn | Thư viện MUCE';
       appView.innerHTML = global.MuceViews.renderLoanForm(state);
     } else if (path === 'accounts') {
-      document.title = 'Quản lý Tài khoản Firebase | Thư viện MUCE';
+      document.title = 'Quản lý Tài khoản | Thư viện MUCE';
       appView.innerHTML = global.MuceViews.renderAccountsPage(auth, { ok: true, users: [] });
-      if (global.MuceFirebase && global.MuceFirebase.isAvailable()) {
+      if (global.MuceFirebase && global.MuceFirebase.isAvailable() && auth.mode === 'firebase') {
         global.MuceFirebase.listUsers().then((res) => {
           if (parseHash().path === 'accounts') {
             appView.innerHTML = global.MuceViews.renderAccountsPage(global.MuceStore.getAuth(), res);
@@ -383,7 +439,7 @@
         });
       }
     } else {
-      navigate('#dashboard');
+      navigate(defaultHomeHash(auth));
     }
 
     global.scrollTo(0, 0);
@@ -434,8 +490,9 @@
           const res = await global.MuceFirebase.signInWithEmail(username, password);
           if (res.ok) {
             await global.MuceStore.syncWithCloud();
+            const authNow = global.MuceStore.getAuth();
             setFlash('success', `Đăng nhập thành công (${res.user.email}).`);
-            navigate('#dashboard');
+            navigate(defaultHomeHash(authNow));
           } else {
             document.getElementById('appView').innerHTML = global.MuceViews.renderLogin({
               tab: 'login',
@@ -484,8 +541,10 @@
         const res = await global.MuceFirebase.verifyRegistrationOtpAndCreate(vals.otp);
         if (res.ok) {
           await global.MuceStore.syncWithCloud();
-          setFlash('success', `Xác nhận OTP & tạo tài khoản ${res.user.email} thành công!`);
-          navigate('#dashboard');
+          const authNow = global.MuceStore.getAuth();
+          global.MuceStore.syncLoggedInStudentMember(authNow);
+          setFlash('success', `Xác nhận OTP & tạo tài khoản Sinh viên (${res.user.email}) thành công!`);
+          navigate(defaultHomeHash(authNow));
         } else {
           document.getElementById('appView').innerHTML = global.MuceViews.renderLogin({
             tab: 'register',
@@ -616,9 +675,24 @@
       }
     });
 
-    document.addEventListener('change', (e) => {
+    document.addEventListener('change', async (e) => {
       if (e.target && e.target.id === 'recommendMemberSelect') {
         navigate(buildHash('recommend', { member: e.target.value }));
+      } else if (e.target && e.target.hasAttribute('data-set-user-role')) {
+        const authNow = global.MuceStore.getAuth();
+        if (authNow.role !== 'admin') {
+          setFlash('danger', 'Chỉ Quản trị viên mới có quyền phân quyền chức vụ.');
+          renderCurrentRoute();
+          return;
+        }
+        const uid = e.target.getAttribute('data-set-user-role');
+        const newRole = e.target.value;
+        const res = await global.MuceFirebase.updateUserRole(uid, newRole);
+        if (res.ok && authNow.uid === uid) {
+          await global.MuceFirebase.getUserProfile(uid);
+        }
+        setFlash(res.ok ? 'success' : 'danger', res.ok ? res.message : res.error);
+        renderCurrentRoute();
       } else if (e.target && e.target.id === 'inputImportJson') {
         const file = e.target.files && e.target.files[0];
         if (!file) return;
@@ -656,11 +730,19 @@
         const res = await global.MuceFirebase.signInWithGoogle();
         if (res.ok) {
           await global.MuceStore.syncWithCloud();
+          const authNow = global.MuceStore.getAuth();
           setFlash('success', `Đăng nhập Google thành công (${res.user.email}).`);
-          navigate('#dashboard');
+          navigate(defaultHomeHash(authNow));
         } else {
           document.getElementById('appView').innerHTML = global.MuceViews.renderLogin({ tab: 'login', error: res.error });
         }
+        return;
+      }
+
+      if (target.id === 'btnClaimInitialAdmin') {
+        const res = await global.MuceFirebase.claimInitialAdminIfNone();
+        setFlash(res.ok ? 'success' : 'danger', res.ok ? res.message : res.error);
+        renderCurrentRoute();
         return;
       }
 
@@ -674,7 +756,14 @@
         global.MuceFirebase.clearPendingOtp();
         document.getElementById('appView').innerHTML = global.MuceViews.renderLogin({
           tab: 'register',
-          values: pending ? { name: pending.name, email: pending.email, role: pending.role } : {},
+          values: pending ? {
+            name: pending.name,
+            email: pending.email,
+            studentCode: pending.studentCode,
+            faculty: pending.faculty,
+            className: pending.className,
+            phone: pending.phone,
+          } : {},
         });
         return;
       }
@@ -709,17 +798,13 @@
         return;
       }
 
-      const roleUid = target.getAttribute('data-toggle-user-role');
-      if (roleUid) {
-        const nextRole = target.getAttribute('data-next-role');
-        const res = await global.MuceFirebase.updateUserRole(roleUid, nextRole);
-        setFlash(res.ok ? 'success' : 'danger', res.ok ? res.message : res.error);
-        renderCurrentRoute();
-        return;
-      }
-
       const lockUid = target.getAttribute('data-toggle-user-lock');
       if (lockUid) {
+        if (global.MuceStore.getAuth().role !== 'admin') {
+          setFlash('danger', 'Chỉ Quản trị viên mới có quyền khoá/mở khoá tài khoản.');
+          renderCurrentRoute();
+          return;
+        }
         const nextLock = target.getAttribute('data-next-lock') === '1';
         const res = await global.MuceFirebase.setUserDisabled(lockUid, nextLock);
         setFlash(res.ok ? 'success' : 'danger', res.ok ? res.message : res.error);
@@ -730,7 +815,7 @@
       if (target.id === 'btnQuickDemoLogin') {
         const res = global.MuceStore.login('admin', 'admin123');
         if (res.ok) {
-          setFlash('success', 'Đã đăng nhập với tài khoản demo admin.');
+          setFlash('success', 'Đã đăng nhập với tài khoản Demo Quản trị viên.');
           navigate('#dashboard');
         }
         return;
@@ -738,15 +823,22 @@
 
       if (target.id === 'btnStaffLogout') {
         global.MuceStore.logout();
-        setFlash('info', 'Đã đăng xuất khỏi tài khoản cán bộ.');
+        setFlash('info', 'Đã đăng xuất khỏi hệ thống.');
         navigate('#login');
         return;
       }
 
       if (target.id === 'btnStudentLogout') {
-        global.MuceStore.setStudentId(null);
-        setFlash('info', 'Đã kết thúc phiên mượn sách.');
-        navigate('#student-register');
+        const authNow = global.MuceStore.getAuth();
+        if (authNow.loggedIn && authNow.role === 'student') {
+          global.MuceStore.logout();
+          setFlash('info', 'Đã đăng xuất khỏi tài khoản sinh viên.');
+          navigate('#login');
+        } else {
+          global.MuceStore.setStudentId(null);
+          setFlash('info', 'Đã kết thúc phiên mượn sách.');
+          navigate('#student-register');
+        }
         return;
       }
 
@@ -883,8 +975,9 @@
   }
 
   function renderInitialRoute() {
+    const auth = global.MuceStore.getAuth();
     if (!global.location.hash) {
-      global.location.hash = global.MuceStore.getAuth().loggedIn ? '#dashboard' : '#login';
+      global.location.hash = defaultHomeHash(auth);
     } else {
       renderCurrentRoute();
     }
@@ -902,15 +995,25 @@
       let prevFbUid = null;
       global.MuceFirebase.onAuthChange(async (fbUser) => {
         const currentUid = fbUser ? fbUser.uid : null;
+        if (fbUser) {
+          await global.MuceFirebase.getUserProfile(fbUser.uid);
+        }
+        const authNow = global.MuceStore.getAuth();
+        if (fbUser && authNow.role === 'student') {
+          global.MuceStore.syncLoggedInStudentMember(authNow);
+        }
         if (fbUser && !cloudSyncedOnce) {
           cloudSyncedOnce = true;
           if (!global.location.hash || global.location.hash === '#login') {
-            global.location.hash = '#dashboard';
+            global.location.hash = defaultHomeHash(authNow);
           } else {
             renderCurrentRoute();
           }
           const syncRes = await global.MuceStore.syncWithCloud();
           if (syncRes && syncRes.ok && syncRes.source === 'cloud') {
+            if (authNow.role === 'student') {
+              global.MuceStore.syncLoggedInStudentMember(authNow);
+            }
             renderCurrentRoute();
           }
         } else if (prevFbUid !== currentUid) {

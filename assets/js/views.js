@@ -157,10 +157,10 @@
           <div class="text-center mb-4">
             <div class="d-inline-flex align-items-center justify-content-center rounded-4 mb-3"
                  style="width: 68px; height: 68px; background: linear-gradient(135deg, #1e1b4b, #4338ca); color: white; font-size: 2rem; box-shadow: var(--shadow-md);">
-              <i class="bi bi-shield-lock-fill"></i>
+              <i class="bi bi-book-half"></i>
             </div>
-            <h3 class="fw-bold text-dark mb-1">Cổng Quản lý Thư viện</h3>
-            <p class="text-muted small">Chỉ sử dụng tài khoản email <b>@muce.edu.vn</b> · Firebase Auth</p>
+            <h3 class="fw-bold text-dark mb-1">Cổng Thư viện số MUCE</h3>
+            <p class="text-muted small">Đăng nhập chung cho Sinh viên &amp; Cán bộ · Chỉ dùng email <b>@muce.edu.vn</b></p>
           </div>
 
           <div class="card shadow-lg border-0" style="border-radius: var(--radius-lg);">
@@ -204,7 +204,7 @@
                     </label>
                     <input class="form-control" id="loginUsername" type="email" name="username"
                            value="${esc(regVals.username || '')}"
-                           placeholder="ten_can_bo@muce.edu.vn"
+                           placeholder="sv_hoac_canbo@muce.edu.vn"
                            pattern="[^\\s@]+@muce\\.edu\\.vn"
                            title="Chỉ chấp nhận email có đuôi @muce.edu.vn" autofocus required>
                   </div>
@@ -259,28 +259,50 @@
                   </button>
                 </div>
               ` : `
+                <div class="alert alert-info py-2 px-3 small mb-3">
+                  <i class="bi bi-mortarboard-fill"></i>
+                  <span>Đăng ký dành cho <b>Sinh viên MUCE</b>. Quyền Cán bộ / Quản trị viên do Quản trị viên cấp trong hệ thống.</span>
+                </div>
                 <form id="firebaseRegisterForm">
+                  <div class="row g-2 mb-3">
+                    <div class="col-md-5">
+                      <label class="form-label"><i class="bi bi-upc-scan text-primary me-1"></i> Mã SV <span class="text-danger">*</span></label>
+                      <input class="form-control" name="studentCode" value="${esc(regVals.studentCode || '')}" placeholder="SV20990101" required>
+                    </div>
+                    <div class="col-md-7">
+                      <label class="form-label"><i class="bi bi-person text-primary me-1"></i> Họ và tên <span class="text-danger">*</span></label>
+                      <input class="form-control" name="name" value="${esc(regVals.name || '')}" placeholder="Nguyễn Văn A" required>
+                    </div>
+                  </div>
+                  <div class="row g-2 mb-3">
+                    <div class="col-md-7">
+                      <label class="form-label"><i class="bi bi-building text-primary me-1"></i> Khoa <span class="text-danger">*</span></label>
+                      <select class="form-select" name="faculty" required>
+                        <option value="">-- Chọn khoa --</option>
+                        ${global.MuceData.FACULTY_CHOICES.map((f) => `
+                          <option value="${esc(f)}" ${regVals.faculty === f ? 'selected' : ''}>${esc(f)}</option>
+                        `).join('')}
+                      </select>
+                    </div>
+                    <div class="col-md-5">
+                      <label class="form-label"><i class="bi bi-people text-primary me-1"></i> Lớp <span class="text-danger">*</span></label>
+                      <input class="form-control" name="className" value="${esc(regVals.className || '')}" placeholder="CNTT 47A" required>
+                    </div>
+                  </div>
                   <div class="mb-3">
-                    <label class="form-label"><i class="bi bi-person text-primary me-1"></i> Họ và tên cán bộ <span class="text-danger">*</span></label>
-                    <input class="form-control" name="name" value="${esc(regVals.name || '')}" placeholder="VD: Nguyễn Văn A" required>
+                    <label class="form-label"><i class="bi bi-telephone text-primary me-1"></i> Số điện thoại</label>
+                    <input class="form-control" name="phone" value="${esc(regVals.phone || '')}" placeholder="09xxxxxxxx (tuỳ chọn)">
                   </div>
                   <div class="mb-3">
                     <label class="form-label"><i class="bi bi-envelope text-primary me-1"></i> Email MUCE (<code>@muce.edu.vn</code>) <span class="text-danger">*</span></label>
                     <input class="form-control" type="email" name="email" value="${esc(regVals.email || '')}"
-                           placeholder="ten_can_bo@muce.edu.vn"
+                           placeholder="sv20990101@muce.edu.vn"
                            pattern="[^\\s@]+@muce\\.edu\\.vn"
                            title="Chỉ chấp nhận email có đuôi @muce.edu.vn" required>
                   </div>
                   <div class="mb-3">
                     <label class="form-label"><i class="bi bi-key text-primary me-1"></i> Mật khẩu (≥ 6 ký tự) <span class="text-danger">*</span></label>
                     <input class="form-control" type="password" name="password" minlength="6" required>
-                  </div>
-                  <div class="mb-3">
-                    <label class="form-label"><i class="bi bi-shield-check text-primary me-1"></i> Vai trò</label>
-                    <select class="form-select" name="role">
-                      <option value="staff" ${regVals.role === 'staff' ? 'selected' : ''}>Cán bộ thư viện</option>
-                      <option value="admin" ${regVals.role === 'admin' ? 'selected' : ''}>Quản trị viên</option>
-                    </select>
                   </div>
                   <button class="btn btn-primary w-100 py-2 fs-6" type="submit">
                     <i class="bi bi-send-check me-1"></i> Gửi mã OTP xác nhận
@@ -311,13 +333,13 @@
               <div class="p-3 rounded-3 mt-4 text-center" style="background: #f8fafc; border: 1px dashed var(--border-color);">
                 <div class="small text-muted mb-1"><i class="bi bi-info-circle text-primary me-1"></i> Dùng thử offline (không cần Firebase):</div>
                 <button type="button" class="btn btn-sm btn-outline-primary" id="btnQuickDemoLogin">
-                  <i class="bi bi-lightning-charge"></i> Đăng nhập Demo cục bộ
+                  <i class="bi bi-lightning-charge"></i> Đăng nhập Demo Quản trị viên
                 </button>
               </div>
 
               <div class="text-center mt-4 pt-3 border-top">
                 <a href="#student-register" class="small text-decoration-none text-muted">
-                  <i class="bi bi-mortarboard me-1"></i> Bạn là sinh viên? <b>Vào cổng mượn sách</b>
+                  <i class="bi bi-mortarboard me-1"></i> Mượn nhanh không cần tài khoản? <b>Khai báo thẻ SV</b>
                 </a>
               </div>
             </div>
@@ -2294,44 +2316,54 @@
     };
   }
 
-  // ---------- 14. Accounts Management (Firebase Auth + Firestore Users) ----------
+  // ---------- 14. Accounts Management (Firebase Auth + Role Assignment by Admin) ----------
+  function roleLabel(role) {
+    if (role === 'admin') return { text: 'Quản trị viên', cls: 'badge-soft-primary' };
+    if (role === 'staff') return { text: 'Cán bộ thư viện', cls: 'badge-soft-info' };
+    return { text: 'Sinh viên', cls: 'badge-soft-success' };
+  }
+
   function renderAccountsPage(auth, usersResult) {
     const isFirebase = auth && auth.mode === 'firebase';
+    const isAdmin = auth && auth.role === 'admin';
+    const myRole = roleLabel(auth && auth.role);
     const users = (usersResult && usersResult.users) || [];
     const usersErr = usersResult && !usersResult.ok ? usersResult.error : '';
+    const hasAnyAdmin = users.some((u) => u.role === 'admin');
 
     return `
       <div class="fade-in-view">
         <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
           <div>
-            <h2 class="page-title">Quản lý Tài khoản Firebase</h2>
-            <p class="page-subtitle">Hồ sơ đăng nhập cá nhân, đổi mật khẩu và phân quyền cán bộ thư viện</p>
+            <h2 class="page-title">${isAdmin ? 'Quản lý Tài khoản &amp; Phân quyền' : 'Tài khoản cá nhân'}</h2>
+            <p class="page-subtitle">${isAdmin ? 'Hồ sơ cá nhân, đổi mật khẩu và cấp chức vụ (Sinh viên / Cán bộ / Quản trị viên)' : 'Thông tin tài khoản MUCE và đổi mật khẩu'}</p>
           </div>
-          <div class="d-flex gap-2">
-            <button type="button" class="btn btn-outline-primary" id="btnRefreshAccounts">
-              <i class="bi bi-arrow-clockwise"></i> Làm mới danh sách
-            </button>
-          </div>
+          ${isAdmin ? `
+            <div class="d-flex gap-2">
+              <button type="button" class="btn btn-outline-primary" id="btnRefreshAccounts">
+                <i class="bi bi-arrow-clockwise"></i> Làm mới danh sách
+              </button>
+            </div>
+          ` : ''}
         </div>
 
         <div class="row g-4 mb-4">
-          <div class="col-lg-5">
+          <div class="${isAdmin ? 'col-lg-5' : 'col-lg-6 mx-auto'}">
             <div class="card shadow-sm border-0 h-100">
               <div class="card-header-clean bg-light">
                 <span><i class="bi bi-person-badge-fill text-primary me-1"></i> Tài khoản đang đăng nhập</span>
-                <span class="badge ${isFirebase ? 'badge-soft-success' : 'badge-soft-warning'}">
-                  ${isFirebase ? 'Firebase Auth' : 'Chế độ Demo'}
-                </span>
+                <span class="badge ${myRole.cls}">${myRole.text}</span>
               </div>
               <div class="card-body p-4">
                 <div class="mb-3">
-                  <div class="small text-muted">Tên hiển thị:</div>
+                  <div class="small text-muted">Họ và tên:</div>
                   <div class="fw-bold fs-5 text-dark">${esc(auth.username || '—')}</div>
                 </div>
                 <div class="mb-3">
-                  <div class="small text-muted">Email / Định danh:</div>
+                  <div class="small text-muted">Email MUCE:</div>
                   <div class="font-monospace small">${esc(auth.email || '—')}</div>
-                  ${auth.uid ? `<div class="text-muted font-monospace" style="font-size: 0.72rem;">UID: ${esc(auth.uid)}</div>` : ''}
+                  ${auth.studentCode ? `<div class="small text-muted mt-1">Mã SV: <b class="text-dark font-monospace">${esc(auth.studentCode)}</b> · ${esc(auth.className || auth.faculty || '')}</div>` : ''}
+                  ${auth.uid ? `<div class="text-muted font-monospace mt-1" style="font-size: 0.72rem;">UID: ${esc(auth.uid)}</div>` : ''}
                 </div>
 
                 ${isFirebase ? `
@@ -2351,84 +2383,97 @@
                       <button class="btn btn-primary" type="submit">Đổi MK</button>
                     </div>
                   </form>
+
+                  ${!isAdmin && usersResult && usersResult.ok && !hasAnyAdmin ? `
+                    <div class="alert alert-warning small mt-4 mb-0">
+                      <div class="fw-bold mb-1"><i class="bi bi-shield-exclamation me-1"></i> Thiết lập Quản trị viên ban đầu</div>
+                      <div class="mb-2">Hệ thống chưa có Quản trị viên Firebase nào. Nếu bạn là chủ hệ thống, bấm nút dưới để kích hoạt quyền Quản trị viên gốc:</div>
+                      <button type="button" class="btn btn-sm btn-warning fw-bold" id="btnClaimInitialAdmin">
+                        <i class="bi bi-shield-check"></i> Kích hoạt quyền Quản trị viên gốc
+                      </button>
+                    </div>
+                  ` : ''}
                 ` : `
                   <div class="alert alert-info small mb-0">
                     <i class="bi bi-info-circle-fill"></i>
-                    Bạn đang dùng tài khoản Demo cục bộ. Hãy đăng xuất và đăng nhập/đăng ký bằng Email Firebase để đổi mật khẩu và quản lý hồ sơ trên Cloud.
+                    Bạn đang dùng tài khoản Demo offline. Hãy đăng nhập bằng email <code>@muce.edu.vn</code> để đồng bộ và quản lý tài khoản trên Firebase.
                   </div>
                 `}
               </div>
             </div>
           </div>
 
-          <div class="col-lg-7">
-            <div class="card shadow-sm border-0 h-100">
-              <div class="card-header-clean bg-light">
-                <span><i class="bi bi-people-fill text-indigo me-1"></i> Danh sách tài khoản trên Firestore</span>
-                <span class="badge badge-soft-primary">${users.length} tài khoản</span>
-              </div>
-              <div class="card-body p-0">
-                ${usersErr ? `
-                  <div class="p-4">
-                    <div class="alert alert-warning mb-0 small">
-                      <i class="bi bi-exclamation-triangle-fill"></i> ${esc(usersErr)}
+          ${isAdmin ? `
+            <div class="col-lg-7">
+              <div class="card shadow-sm border-0 h-100">
+                <div class="card-header-clean bg-light">
+                  <span><i class="bi bi-people-fill text-indigo me-1"></i> Phân quyền tài khoản (Firestore)</span>
+                  <span class="badge badge-soft-primary">${users.length} tài khoản</span>
+                </div>
+                <div class="card-body p-0">
+                  ${usersErr ? `
+                    <div class="p-4">
+                      <div class="alert alert-warning mb-0 small">
+                        <i class="bi bi-exclamation-triangle-fill"></i> ${esc(usersErr)}
+                      </div>
                     </div>
-                  </div>
-                ` : users.length ? `
-                  <div class="table-responsive">
-                    <table class="table table-hover align-middle">
-                      <thead>
-                        <tr>
-                          <th>Cán bộ / Email</th>
-                          <th>Vai trò</th>
-                          <th>Trạng thái</th>
-                          <th class="text-end">Phân quyền</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        ${users.map((u) => {
-                          const isSelf = auth.uid && u.uid === auth.uid;
-                          return `
-                            <tr>
-                              <td>
-                                <div class="fw-bold text-dark">${esc(u.displayName || '—')} ${isSelf ? '<span class="badge badge-soft-info ms-1">Bạn</span>' : ''}</div>
-                                <div class="small text-muted font-monospace">${esc(u.email)}</div>
-                              </td>
-                              <td>
-                                <span class="badge ${u.role === 'admin' ? 'badge-soft-primary' : 'badge-soft-info'}">
-                                  ${u.role === 'admin' ? 'Quản trị viên' : 'Cán bộ thư viện'}
-                                </span>
-                              </td>
-                              <td>
-                                ${u.disabled ? '<span class="badge badge-soft-danger">Đã khoá</span>' : '<span class="badge badge-soft-success">Hoạt động</span>'}
-                              </td>
-                              <td class="text-end text-nowrap">
-                                <button type="button" class="btn btn-sm btn-outline-primary py-1 px-2"
-                                        data-toggle-user-role="${esc(u.uid)}" data-next-role="${u.role === 'admin' ? 'staff' : 'admin'}">
-                                  Đổi vai trò
-                                </button>
-                                ${!isSelf ? `
-                                  <button type="button" class="btn btn-sm ${u.disabled ? 'btn-outline-success' : 'btn-outline-danger'} py-1 px-2 ms-1"
-                                          data-toggle-user-lock="${esc(u.uid)}" data-next-lock="${u.disabled ? '0' : '1'}">
-                                    ${u.disabled ? 'Mở khoá' : 'Khoá'}
-                                  </button>
-                                ` : ''}
-                              </td>
-                            </tr>
-                          `;
-                        }).join('')}
-                      </tbody>
-                    </table>
-                  </div>
-                ` : `
-                  <div class="p-4 text-center text-muted">
-                    <i class="bi bi-person-lines-fill fs-2 d-block mb-2"></i>
-                    Chưa có tài khoản Firebase nào đăng nhập hoặc chưa mở kết nối Firestore.
-                  </div>
-                `}
+                  ` : users.length ? `
+                    <div class="table-responsive">
+                      <table class="table table-hover align-middle">
+                        <thead>
+                          <tr>
+                            <th>Người dùng / Email</th>
+                            <th>Chức vụ hiện tại</th>
+                            <th>Trạng thái</th>
+                            <th class="text-end">Cấp chức vụ &amp; Khoá</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          ${users.map((u) => {
+                            const isSelf = auth.uid && u.uid === auth.uid;
+                            const badge = roleLabel(u.role);
+                            return `
+                              <tr>
+                                <td>
+                                  <div class="fw-bold text-dark">${esc(u.displayName || '—')} ${isSelf ? '<span class="badge badge-soft-info ms-1">Bạn</span>' : ''}</div>
+                                  <div class="small text-muted font-monospace">${esc(u.email)}</div>
+                                  ${u.studentCode ? `<div class="small text-muted">Mã SV: ${esc(u.studentCode)}</div>` : ''}
+                                </td>
+                                <td><span class="badge ${badge.cls}">${badge.text}</span></td>
+                                <td>
+                                  ${u.disabled ? '<span class="badge badge-soft-danger">Đã khoá</span>' : '<span class="badge badge-soft-success">Hoạt động</span>'}
+                                </td>
+                                <td class="text-end text-nowrap">
+                                  <div class="d-inline-flex align-items-center gap-1">
+                                    <select class="form-select form-select-sm" style="width: auto;" data-set-user-role="${esc(u.uid)}" ${!isFirebase ? 'disabled' : ''}>
+                                      <option value="student" ${u.role === 'student' || !u.role ? 'selected' : ''}>Sinh viên</option>
+                                      <option value="staff" ${u.role === 'staff' ? 'selected' : ''}>Cán bộ thư viện</option>
+                                      <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Quản trị viên</option>
+                                    </select>
+                                    ${!isSelf ? `
+                                      <button type="button" class="btn btn-sm ${u.disabled ? 'btn-outline-success' : 'btn-outline-danger'} py-1 px-2"
+                                              data-toggle-user-lock="${esc(u.uid)}" data-next-lock="${u.disabled ? '0' : '1'}" ${!isFirebase ? 'disabled' : ''}>
+                                        ${u.disabled ? 'Mở khoá' : 'Khoá'}
+                                      </button>
+                                    ` : ''}
+                                  </div>
+                                </td>
+                              </tr>
+                            `;
+                          }).join('')}
+                        </tbody>
+                      </table>
+                    </div>
+                  ` : `
+                    <div class="p-4 text-center text-muted">
+                      <i class="bi bi-person-lines-fill fs-2 d-block mb-2"></i>
+                      ${isFirebase ? 'Chưa có tài khoản Firebase nào khác trong Firestore.' : 'Hãy đăng nhập bằng tài khoản Quản trị viên Firebase (@muce.edu.vn) để quản lý danh sách người dùng trên Cloud.'}
+                    </div>
+                  `}
+                </div>
               </div>
             </div>
-          </div>
+          ` : ''}
         </div>
       </div>
     `;

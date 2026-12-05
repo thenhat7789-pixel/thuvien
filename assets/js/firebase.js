@@ -100,22 +100,51 @@
     return auth.onAuthStateChanged(callback);
   }
 
+  const PROFILE_CACHE_KEY = 'muce_current_profile_v1';
+
+  function getCachedProfile() {
+    try {
+      const raw = global.localStorage.getItem(PROFILE_CACHE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function setCachedProfile(profile) {
+    try {
+      if (profile) {
+        global.localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(profile));
+      } else {
+        global.localStorage.removeItem(PROFILE_CACHE_KEY);
+      }
+    } catch (e) {
+      // ignore
+    }
+  }
+
   async function upsertUserProfile(user, extra) {
-    if (!db || !user) return;
+    if (!db || !user) return null;
     const ref = db.collection('users').doc(user.uid);
     const snap = await ref.get();
     const existing = snap.exists ? snap.data() : {};
+    const e = extra || {};
     const profile = {
       uid: user.uid,
       email: user.email || existing.email || '',
-      displayName: (extra && extra.displayName) || user.displayName || existing.displayName || (user.email ? user.email.split('@')[0] : 'Cán bộ'),
-      role: (extra && extra.role) || existing.role || 'staff',
+      displayName: e.displayName || user.displayName || existing.displayName || (user.email ? user.email.split('@')[0] : 'Sinh viên'),
+      role: e.role || existing.role || 'student',
+      studentCode: e.studentCode !== undefined ? e.studentCode : (existing.studentCode || ''),
+      faculty: e.faculty !== undefined ? e.faculty : (existing.faculty || ''),
+      className: e.className !== undefined ? e.className : (existing.className || ''),
+      phone: e.phone !== undefined ? e.phone : (existing.phone || ''),
       disabled: existing.disabled === true,
       provider: (user.providerData && user.providerData[0] && user.providerData[0].providerId) || 'password',
       lastLoginAt: new Date().toISOString(),
       createdAt: existing.createdAt || new Date().toISOString(),
     };
     await ref.set(profile, { merge: true });
+    setCachedProfile(profile);
     return profile;
   }
 
@@ -123,7 +152,12 @@
     if (!db || !uid) return null;
     try {
       const snap = await db.collection('users').doc(uid).get();
-      return snap.exists ? snap.data() : null;
+      if (!snap.exists) return null;
+      const data = snap.data();
+      if (auth && auth.currentUser && auth.currentUser.uid === uid) {
+        setCachedProfile(data);
+      }
+      return data;
     } catch (e) {
       return null;
     }
@@ -237,11 +271,22 @@
     }
   }
 
-  async function requestRegistrationOtp({ name, email, password, role }) {
+  async function requestRegistrationOtp({ name, email, password, studentCode, faculty, className, phone }) {
     const cleanName = (name || '').trim();
     const cleanEmail = (email || '').trim().toLowerCase();
+    const cleanCode = (studentCode || '').trim().toUpperCase();
+    const cleanFaculty = (faculty || '').trim();
+    const cleanClass = (className || '').trim();
+    const cleanPhone = (phone || '').trim();
     const pwd = password || '';
+
     if (!cleanName) return { ok: false, error: 'Vui lòng nhập họ và tên.' };
+    if (!cleanCode) return { ok: false, error: 'Vui lòng nhập mã sinh viên.' };
+    if (!cleanFaculty) return { ok: false, error: 'Vui lòng chọn khoa.' };
+    if (!cleanClass) return { ok: false, error: 'Vui lòng nhập lớp.' };
+    if (cleanPhone && !/^\d+$/.test(cleanPhone)) {
+      return { ok: false, error: 'Số điện thoại chỉ gồm chữ số.' };
+    }
     if (!isMuceEmail(cleanEmail)) {
       return { ok: false, error: `Chỉ chấp nhận email có đuôi ${ALLOWED_DOMAIN} để đăng ký.` };
     }
@@ -267,7 +312,11 @@
       name: cleanName,
       email: cleanEmail,
       password: pwd,
-      role: role || 'staff',
+      studentCode: cleanCode,
+      faculty: cleanFaculty,
+      className: cleanClass,
+      phone: cleanPhone,
+      role: 'student', // Đăng ký công khai luôn mặc định là Sinh viên
       otp,
       attempts: 0,
       expiresAt: Date.now() + OTP_TTL_MS,
@@ -320,7 +369,11 @@
       name: pending.name,
       email: pending.email,
       password: pending.password,
-      role: pending.role,
+      studentCode: pending.studentCode,
+      faculty: pending.faculty,
+      className: pending.className,
+      phone: pending.phone,
+      role: 'student',
     });
     if (!regRes.ok) {
       return regRes;
@@ -362,7 +415,7 @@
     }
   }
 
-  async function registerWithEmail({ name, email, password, role }) {
+  async function registerWithEmail({ name, email, password, studentCode, faculty, className, phone }) {
     if (!auth) return { ok: false, error: initError || 'Firebase chưa sẵn sàng.' };
     const cleanEmail = (email || '').trim().toLowerCase();
     if (!isMuceEmail(cleanEmail)) {
@@ -378,7 +431,11 @@
       try {
         profile = await upsertUserProfile(cred.user, {
           displayName: displayName || cleanEmail.split('@')[0],
-          role: role || 'staff',
+          studentCode: (studentCode || '').trim().toUpperCase(),
+          faculty: (faculty || '').trim(),
+          className: (className || '').trim(),
+          phone: (phone || '').trim(),
+          role: 'student',
         });
       } catch (e) {
         // Ignore Firestore rule error during registration
@@ -472,11 +529,29 @@
   }
 
   async function signOut() {
+    setCachedProfile(null);
     if (!auth) return;
     try {
       await auth.signOut();
     } catch (e) {
       // ignore
+    }
+  }
+
+  async function claimInitialAdminIfNone() {
+    const user = getCurrentUser();
+    if (!db || !user) return { ok: false, error: 'Bạn cần đăng nhập bằng tài khoản Firebase trước.' };
+    try {
+      const snap = await db.collection('users').where('role', '==', 'admin').limit(1).get();
+      if (!snap.empty) {
+        return { ok: false, error: 'Hệ thống đã có Quản trị viên. Hãy nhờ Quản trị viên cấp quyền cho bạn.' };
+      }
+      await db.collection('users').doc(user.uid).set({ role: 'admin' }, { merge: true });
+      const updated = await getUserProfile(user.uid);
+      if (updated) setCachedProfile(updated);
+      return { ok: true, message: 'Đã kích hoạt quyền Quản trị viên gốc cho tài khoản của bạn!' };
+    } catch (err) {
+      return { ok: false, error: translateError(err) };
     }
   }
 
@@ -577,6 +652,9 @@
     updateDisplayName,
     signOut,
     getUserProfile,
+    getCachedProfile,
+    setCachedProfile,
+    claimInitialAdminIfNone,
     listUsers,
     updateUserRole,
     setUserDisabled,

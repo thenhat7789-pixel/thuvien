@@ -132,12 +132,19 @@
     if (global.MuceFirebase && global.MuceFirebase.isAvailable()) {
       const fbUser = global.MuceFirebase.getCurrentUser();
       if (fbUser) {
+        const cached = global.MuceFirebase.getCachedProfile ? global.MuceFirebase.getCachedProfile() : null;
+        const prof = cached && cached.uid === fbUser.uid ? cached : null;
         return {
           loggedIn: true,
           mode: 'firebase',
           uid: fbUser.uid,
           email: fbUser.email || '',
-          username: fbUser.displayName || (fbUser.email ? fbUser.email.split('@')[0] : 'Cán bộ'),
+          username: (prof && prof.displayName) || fbUser.displayName || (fbUser.email ? fbUser.email.split('@')[0] : 'Sinh viên'),
+          role: (prof && prof.role) || 'student',
+          studentCode: (prof && prof.studentCode) || '',
+          faculty: (prof && prof.faculty) || '',
+          className: (prof && prof.className) || '',
+          phone: (prof && prof.phone) || '',
         };
       }
     }
@@ -146,20 +153,26 @@
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && parsed.loggedIn) {
-          return { ...parsed, mode: 'demo', email: 'admin@muce.demo', uid: null };
+          return {
+            ...parsed,
+            mode: 'demo',
+            role: parsed.role || 'admin',
+            email: 'admin@muce.edu.vn',
+            uid: null,
+          };
         }
       }
     } catch (e) {
       // ignore
     }
-    return { loggedIn: false, mode: null, username: null, email: null, uid: null };
+    return { loggedIn: false, mode: null, role: null, username: null, email: null, uid: null };
   }
 
   function login(username, password) {
     const u = (username || '').trim();
     const p = password || '';
     if (u === 'admin' && p === 'admin123') {
-      const auth = { loggedIn: true, username: 'admin', mode: 'demo' };
+      const auth = { loggedIn: true, username: 'admin', mode: 'demo', role: 'admin' };
       global.localStorage.setItem(AUTH_KEY, JSON.stringify(auth));
       return { ok: true, auth };
     }
@@ -168,9 +181,53 @@
 
   function logout() {
     global.localStorage.removeItem(AUTH_KEY);
+    setStudentId(null);
     if (global.MuceFirebase && global.MuceFirebase.isAvailable()) {
       global.MuceFirebase.signOut();
     }
+  }
+
+  function syncLoggedInStudentMember(authInfo) {
+    if (!authInfo || !authInfo.loggedIn) return null;
+    const state = loadState();
+    const email = (authInfo.email || '').trim().toLowerCase();
+    const code = (authInfo.studentCode || '').trim().toUpperCase();
+    let member = null;
+    if (code) {
+      member = state.members.find((m) => m.code.toLowerCase() === code.toLowerCase());
+    }
+    if (!member && email) {
+      member = state.members.find((m) => (m.email || '').toLowerCase() === email);
+    }
+    if (member) {
+      let changed = false;
+      if (authInfo.username && member.name !== authInfo.username) { member.name = authInfo.username; changed = true; }
+      if (authInfo.faculty && member.faculty !== authInfo.faculty) { member.faculty = authInfo.faculty; changed = true; }
+      if (authInfo.className && member.className !== authInfo.className) { member.className = authInfo.className; changed = true; }
+      if (authInfo.phone && member.phone !== authInfo.phone) { member.phone = authInfo.phone; changed = true; }
+      if (email && member.email !== email) { member.email = email; changed = true; }
+      if (changed) saveState(state);
+      setStudentId(member.id);
+      return member;
+    }
+    if (code) {
+      member = {
+        id: state.nextIds.member++,
+        code,
+        name: authInfo.username || code,
+        faculty: authInfo.faculty || '',
+        className: authInfo.className || '',
+        phone: authInfo.phone || '',
+        email,
+        address: '',
+        joinedAt: todayISO(),
+      };
+      state.members.push(member);
+      saveState(state);
+      setStudentId(member.id);
+      return member;
+    }
+    return null;
   }
 
   // ---------- Student Session ----------
@@ -752,6 +809,7 @@
     getAuth,
     login,
     logout,
+    syncLoggedInStudentMember,
     getStudentId,
     setStudentId,
     getCategoryMap,
