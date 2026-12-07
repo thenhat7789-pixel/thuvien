@@ -7,6 +7,7 @@
   let monthlyChartInstance = null;
   let categoryChartInstance = null;
   let pendingFlash = null;
+  let lastPendingVerifyCreds = null;
 
   const STAFF_ROUTES = new Set([
     'dashboard',
@@ -499,15 +500,18 @@
           if (btn) btn.disabled = true;
           const res = await global.MuceFirebase.signInWithEmail(username, password);
           if (res.ok) {
+            lastPendingVerifyCreds = null;
             await global.MuceStore.syncWithCloud();
             const authNow = global.MuceStore.getAuth();
             setFlash('success', `Đăng nhập thành công (${res.user.email}).`);
             navigate(defaultHomeHash(authNow));
           } else {
+            lastPendingVerifyCreds = res.needsVerification ? { email: username, password } : null;
             document.getElementById('appView').innerHTML = global.MuceViews.renderLogin({
               tab: 'login',
               values: { username },
               error: res.error,
+              needsVerification: res.needsVerification,
             });
           }
         } else {
@@ -530,10 +534,12 @@
         }
         const btn = form.querySelector('button[type="submit"]');
         if (btn) btn.disabled = true;
-        const res = await global.MuceFirebase.requestRegistrationOtp(vals);
+        const res = await global.MuceFirebase.registerWithEmail(vals);
         if (res.ok) {
+          lastPendingVerifyCreds = { email: res.email, password: vals.password };
           document.getElementById('appView').innerHTML = global.MuceViews.renderLogin({
-            tab: 'register',
+            tab: 'login',
+            values: { username: res.email },
             success: res.message,
           });
         } else {
@@ -543,37 +549,6 @@
             error: res.error,
           });
         }
-      } else if (form.id === 'firebaseVerifyOtpForm') {
-        e.preventDefault();
-        const vals = formToObject(form);
-        const btn = form.querySelector('button[type="submit"]');
-        if (btn) btn.disabled = true;
-        const res = await global.MuceFirebase.verifyRegistrationOtpAndCreate(vals.otp);
-        if (res.ok) {
-          await global.MuceStore.syncWithCloud();
-          const authNow = global.MuceStore.getAuth();
-          global.MuceStore.syncLoggedInStudentMember(authNow);
-          setFlash('success', `Xác nhận OTP & tạo tài khoản Sinh viên (${res.user.email}) thành công!`);
-          navigate(defaultHomeHash(authNow));
-        } else {
-          document.getElementById('appView').innerHTML = global.MuceViews.renderLogin({
-            tab: 'register',
-            error: res.error,
-          });
-        }
-      } else if (form.id === 'emailJsConfigForm') {
-        e.preventDefault();
-        const vals = formToObject(form);
-        const res = global.MuceFirebase.saveEmailJsConfig(vals);
-        const modalEl = document.getElementById('appModal');
-        if (modalEl && global.bootstrap && global.bootstrap.Modal) {
-          const inst = global.bootstrap.Modal.getInstance(modalEl);
-          if (inst) inst.hide();
-        }
-        document.getElementById('appView').innerHTML = global.MuceViews.renderLogin({
-          tab: 'register',
-          success: res.message,
-        });
       } else if (form.id === 'firebaseResetForm') {
         e.preventDefault();
         const vals = formToObject(form);
@@ -756,42 +731,19 @@
         return;
       }
 
-      if (target.id === 'btnOpenEmailJsConfig') {
-        showModal(global.MuceViews.renderEmailJsConfigModal());
-        return;
-      }
-
-      if (target.id === 'btnCancelOtp') {
-        const pending = global.MuceFirebase.getPendingOtp();
-        global.MuceFirebase.clearPendingOtp();
+      if (target.id === 'btnResendVerification') {
+        const emailInput = document.getElementById('loginUsername');
+        const passInput = document.getElementById('loginPassword');
+        const email = (emailInput && emailInput.value.trim()) || (lastPendingVerifyCreds && lastPendingVerifyCreds.email) || '';
+        const password = (passInput && passInput.value) || (lastPendingVerifyCreds && lastPendingVerifyCreds.password) || '';
+        target.disabled = true;
+        const res = await global.MuceFirebase.resendVerificationEmail(email, password);
         document.getElementById('appView').innerHTML = global.MuceViews.renderLogin({
-          tab: 'register',
-          values: pending ? {
-            name: pending.name,
-            email: pending.email,
-            studentCode: pending.studentCode,
-            faculty: pending.faculty,
-            className: pending.className,
-            phone: pending.phone,
-          } : {},
-        });
-        return;
-      }
-
-      if (target.id === 'btnResendOtp') {
-        const pending = global.MuceFirebase.getPendingOtp();
-        if (!pending) {
-          document.getElementById('appView').innerHTML = global.MuceViews.renderLogin({
-            tab: 'register',
-            error: 'Phiên OTP đã hết hạn. Vui lòng nhập lại thông tin đăng ký.',
-          });
-          return;
-        }
-        const res = await global.MuceFirebase.requestRegistrationOtp(pending);
-        document.getElementById('appView').innerHTML = global.MuceViews.renderLogin({
-          tab: 'register',
+          tab: 'login',
+          values: { username: email },
           error: res.ok ? '' : res.error,
           success: res.ok ? res.message : '',
+          needsVerification: !res.ok,
         });
         return;
       }
@@ -1047,6 +999,9 @@
       let cloudSyncedOnce = false;
       let prevFbUid = null;
       global.MuceFirebase.onAuthChange(async (fbUser) => {
+        if (fbUser && global.MuceFirebase.isUserEmailVerified && !global.MuceFirebase.isUserEmailVerified(fbUser)) {
+          return;
+        }
         const currentUid = fbUser ? fbUser.uid : null;
         if (fbUser) {
           await global.MuceFirebase.getUserProfile(fbUser.uid);

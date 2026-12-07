@@ -139,16 +139,15 @@
     return `<div class="book-cover-modal">${fallback}</div>`;
   }
 
-  // ---------- 1. Login / Register (OTP) / Reset Password ----------
+  // ---------- 1. Login / Student Register / Reset Password ----------
   function renderLogin(opts) {
     const o = typeof opts === 'string' ? { error: opts } : (opts || {});
     const tab = o.tab || 'login';
     const errorMsg = o.error || '';
     const successMsg = o.success || '';
+    const needsVerification = Boolean(o.needsVerification);
     const isFile = global.MuceFirebase && global.MuceFirebase.isFileProtocol();
     const fbReady = global.MuceFirebase && global.MuceFirebase.isAvailable();
-    const pendingOtp = global.MuceFirebase && global.MuceFirebase.getPendingOtp ? global.MuceFirebase.getPendingOtp() : null;
-    const emailJsReady = global.MuceFirebase && global.MuceFirebase.hasEmailJsConfigured ? global.MuceFirebase.hasEmailJsConfigured() : false;
     const regVals = o.values || {};
 
     return `
@@ -173,14 +172,21 @@
               ` : ''}
 
               ${errorMsg ? `
-                <div class="alert alert-danger py-2 px-3 mb-3 small">
-                  <i class="bi bi-exclamation-circle-fill"></i> ${esc(errorMsg)}
+                <div class="alert alert-danger py-2 px-3 mb-3 small d-block">
+                  <div><i class="bi bi-exclamation-circle-fill me-1"></i> ${esc(errorMsg)}</div>
+                  ${needsVerification ? `
+                    <div class="mt-2">
+                      <button type="button" class="btn btn-sm btn-outline-danger bg-white" id="btnResendVerification">
+                        <i class="bi bi-envelope-arrow-up"></i> Gửi lại email xác thực
+                      </button>
+                    </div>
+                  ` : ''}
                 </div>
               ` : ''}
 
               ${successMsg ? `
                 <div class="alert alert-success py-2 px-3 mb-3 small">
-                  <i class="bi bi-check-circle-fill"></i> ${esc(successMsg)}
+                  <i class="bi bi-check-circle-fill"></i> <div>${esc(successMsg)}</div>
                 </div>
               ` : ''}
 
@@ -189,7 +195,7 @@
                   <button type="button" class="nav-link ${tab === 'login' ? 'active' : ''}" data-auth-tab="login">Đăng nhập</button>
                 </li>
                 <li class="nav-item">
-                  <button type="button" class="nav-link ${tab === 'register' ? 'active' : ''}" data-auth-tab="register">Đăng ký (OTP)</button>
+                  <button type="button" class="nav-link ${tab === 'register' ? 'active' : ''}" data-auth-tab="register">Đăng ký SV</button>
                 </li>
                 <li class="nav-item">
                   <button type="button" class="nav-link ${tab === 'reset' ? 'active' : ''}" data-auth-tab="reset">Quên MK</button>
@@ -226,42 +232,10 @@
                     <i class="bi bi-google me-1"></i> Đăng nhập bằng Google (@muce.edu.vn)
                   </button>
                 ` : ''}
-              ` : tab === 'register' ? (pendingOtp ? `
-                <div class="p-3 rounded-3 mb-3 small" style="background: #eef2ff; border: 1px solid #c7d2fe;">
-                  <div class="fw-bold text-primary mb-1"><i class="bi bi-shield-check me-1"></i> Bước 2/2: Xác nhận mã OTP</div>
-                  <div class="text-muted">Đang xác thực cho email: <b class="text-dark">${esc(pendingOtp.email)}</b></div>
-                  ${pendingOtp.sentMode === 'simulated' ? `
-                    <div class="mt-2 p-2 rounded bg-white border text-center">
-                      <span class="small text-muted">Mã OTP mô phỏng (chưa gắn EmailJS):</span>
-                      <div class="fs-4 fw-bold font-monospace text-primary">${esc(pendingOtp.otp)}</div>
-                    </div>
-                  ` : `
-                    <div class="mt-1 text-success fw-semibold">Mã OTP 6 số đã được gửi tới hộp thư ${esc(pendingOtp.email)}.</div>
-                  `}
-                </div>
-
-                <form id="firebaseVerifyOtpForm">
-                  <div class="mb-3">
-                    <label class="form-label"><i class="bi bi-123 text-primary me-1"></i> Nhập mã OTP (6 chữ số) <span class="text-danger">*</span></label>
-                    <input class="form-control text-center fs-5 font-monospace" name="otp" maxlength="6" inputmode="numeric" pattern="\\d{6}" placeholder="______" autofocus required>
-                  </div>
-                  <button class="btn btn-primary w-100 py-2 fs-6 mb-2" type="submit">
-                    <i class="bi bi-check2-circle me-1"></i> Xác nhận OTP &amp; Đăng ký
-                  </button>
-                </form>
-
-                <div class="d-flex justify-content-between align-items-center mt-2">
-                  <button type="button" class="btn btn-sm btn-outline-secondary" id="btnCancelOtp">
-                    <i class="bi bi-arrow-left"></i> Đổi thông tin
-                  </button>
-                  <button type="button" class="btn btn-sm btn-outline-primary" id="btnResendOtp">
-                    <i class="bi bi-arrow-repeat"></i> Gửi lại OTP
-                  </button>
-                </div>
-              ` : `
+              ` : tab === 'register' ? `
                 <div class="alert alert-info py-2 px-3 small mb-3">
-                  <i class="bi bi-mortarboard-fill"></i>
-                  <span>Đăng ký dành cho <b>Sinh viên MUCE</b>. Quyền Cán bộ / Quản trị viên do Quản trị viên cấp trong hệ thống.</span>
+                  <i class="bi bi-envelope-check-fill"></i>
+                  <span>Đăng ký dành cho <b>Sinh viên MUCE</b>. Sau khi đăng ký, Firebase sẽ gửi trực tiếp <b>email xác thực</b> vào hộp thư <code>@muce.edu.vn</code> của bạn.</span>
                 </div>
                 <form id="firebaseRegisterForm">
                   <div class="row g-2 mb-3">
@@ -305,16 +279,10 @@
                     <input class="form-control" type="password" name="password" minlength="6" required>
                   </div>
                   <button class="btn btn-primary w-100 py-2 fs-6" type="submit">
-                    <i class="bi bi-send-check me-1"></i> Gửi mã OTP xác nhận
+                    <i class="bi bi-person-plus me-1"></i> Đăng ký &amp; Gửi email xác thực
                   </button>
                 </form>
-
-                <div class="text-center mt-3">
-                  <button type="button" class="btn btn-sm btn-link text-decoration-none p-0" id="btnOpenEmailJsConfig">
-                    <i class="bi bi-gear"></i> ${emailJsReady ? 'Đã bật gửi OTP thật qua EmailJS (Chỉnh sửa)' : 'Cấu hình EmailJS để gửi OTP qua email thật'}
-                  </button>
-                </div>
-              `) : `
+              ` : `
                 <form id="firebaseResetForm">
                   <div class="mb-3">
                     <label class="form-label"><i class="bi bi-envelope text-primary me-1"></i> Email MUCE đã đăng ký (<code>@muce.edu.vn</code>) <span class="text-danger">*</span></label>
@@ -2522,40 +2490,6 @@
     `;
   }
 
-  function renderEmailJsConfigModal() {
-    const cfg = global.MuceFirebase && global.MuceFirebase.getEmailJsConfig ? global.MuceFirebase.getEmailJsConfig() : { serviceId: '', templateId: '', publicKey: '' };
-    return {
-      title: 'Cấu hình gửi OTP qua EmailJS (Tuỳ chọn)',
-      bodyHtml: `
-        <div class="alert alert-info small">
-          <i class="bi bi-info-circle-fill"></i>
-          <div>
-            Nếu muốn gửi <b>mã OTP 6 số thật</b> về hộp thư <code>@muce.edu.vn</code> khi đăng ký, bạn tạo tài khoản miễn phí tại <b>emailjs.com</b> và tạo Template có biến <code>{{to_email}}</code>, <code>{{to_name}}</code>, <code>{{otp_code}}</code>. Nếu để trống, hệ thống sẽ dùng chế độ OTP mô phỏng trên màn hình.
-          </div>
-        </div>
-        <form id="emailJsConfigForm">
-          <div class="mb-3">
-            <label class="form-label">Service ID</label>
-            <input class="form-control font-monospace" name="serviceId" value="${esc(cfg.serviceId)}" placeholder="service_xxxxxxx">
-          </div>
-          <div class="mb-3">
-            <label class="form-label">Template ID</label>
-            <input class="form-control font-monospace" name="templateId" value="${esc(cfg.templateId)}" placeholder="template_xxxxxxx">
-          </div>
-          <div class="mb-3">
-            <label class="form-label">Public Key</label>
-            <input class="form-control font-monospace" name="publicKey" value="${esc(cfg.publicKey)}" placeholder="xxxxxxxxxxxxxxxxx">
-          </div>
-          <div class="d-flex justify-content-end gap-2 pt-2">
-            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Huỷ</button>
-            <button type="submit" class="btn btn-primary"><i class="bi bi-save"></i> Lưu cấu hình</button>
-          </div>
-        </form>
-      `,
-      footerHtml: `<span class="small text-muted">Cấu hình được lưu trong LocalStorage của trình duyệt này.</span>`,
-    };
-  }
-
   function renderResetDataModal(state) {
     const returnedCount = state.loans.filter((l) => Boolean(l.returnDate)).length;
     const unreturnedCount = state.loans.filter((l) => !l.returnDate).length;
@@ -2628,7 +2562,6 @@
   global.MuceViews = {
     renderLogin,
     renderAccountsPage,
-    renderEmailJsConfigModal,
     renderResetDataModal,
     renderDashboard,
     renderBookList,

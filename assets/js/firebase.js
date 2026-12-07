@@ -164,114 +164,87 @@
   }
 
   const ALLOWED_DOMAIN = '@muce.edu.vn';
-  const EMAILJS_STORAGE_KEY = 'muce_emailjs_config_v1';
-  const OTP_STORAGE_KEY = 'muce_pending_otp_v1';
-  const OTP_TTL_MS = 5 * 60 * 1000;
-  const OTP_MAX_ATTEMPTS = 5;
 
   function isMuceEmail(email) {
     return /^[^\s@]+@muce\.edu\.vn$/i.test((email || '').trim());
   }
 
-  function getEmailJsConfig() {
-    try {
-      const raw = global.localStorage.getItem(EMAILJS_STORAGE_KEY);
-      if (!raw) return { serviceId: '', templateId: '', publicKey: '' };
-      const parsed = JSON.parse(raw);
-      return {
-        serviceId: (parsed.serviceId || '').trim(),
-        templateId: (parsed.templateId || '').trim(),
-        publicKey: (parsed.publicKey || '').trim(),
-      };
-    } catch (e) {
-      return { serviceId: '', templateId: '', publicKey: '' };
+  function isUserEmailVerified(user) {
+    if (!user) return false;
+    if (user.emailVerified) return true;
+    const providerId = user.providerData && user.providerData[0] && user.providerData[0].providerId;
+    return providerId === 'google.com';
+  }
+
+  async function signInWithEmail(email, password) {
+    if (!auth) return { ok: false, error: initError || 'Firebase chưa sẵn sàng.' };
+    const cleanEmail = (email || '').trim().toLowerCase();
+    if (!isMuceEmail(cleanEmail)) {
+      return { ok: false, error: `Chỉ cho phép đăng nhập bằng email đuôi ${ALLOWED_DOMAIN}.` };
     }
-  }
-
-  function saveEmailJsConfig(cfg) {
-    const clean = {
-      serviceId: (cfg && cfg.serviceId ? cfg.serviceId : '').trim(),
-      templateId: (cfg && cfg.templateId ? cfg.templateId : '').trim(),
-      publicKey: (cfg && cfg.publicKey ? cfg.publicKey : '').trim(),
-    };
-    if (!clean.serviceId || !clean.templateId || !clean.publicKey) {
-      global.localStorage.removeItem(EMAILJS_STORAGE_KEY);
-      return { ok: true, cleared: true, message: 'Đã xoá cấu hình EmailJS (sẽ dùng chế độ OTP mô phỏng).' };
-    }
-    global.localStorage.setItem(EMAILJS_STORAGE_KEY, JSON.stringify(clean));
-    return { ok: true, message: 'Đã lưu cấu hình EmailJS để gửi OTP qua email thật.' };
-  }
-
-  function hasEmailJsConfigured() {
-    const c = getEmailJsConfig();
-    return Boolean(c.serviceId && c.templateId && c.publicKey);
-  }
-
-  function getPendingOtp() {
     try {
-      const storage = global.sessionStorage || global.localStorage;
-      const raw = storage.getItem(OTP_STORAGE_KEY);
-      if (!raw) return null;
-      const data = JSON.parse(raw);
-      if (!data || !data.email || !data.otp) return null;
-      if (Date.now() > data.expiresAt) {
-        storage.removeItem(OTP_STORAGE_KEY);
-        return null;
+      const cred = await auth.signInWithEmailAndPassword(cleanEmail, password);
+      if (cred.user && typeof cred.user.reload === 'function') {
+        try { await cred.user.reload(); } catch (e) { /* ignore */ }
       }
-      return data;
-    } catch (e) {
-      return null;
-    }
-  }
-
-  function setPendingOtp(data) {
-    const storage = global.sessionStorage || global.localStorage;
-    storage.setItem(OTP_STORAGE_KEY, JSON.stringify(data));
-  }
-
-  function clearPendingOtp() {
-    const storage = global.sessionStorage || global.localStorage;
-    storage.removeItem(OTP_STORAGE_KEY);
-  }
-
-  async function sendOtpViaEmailJs({ toEmail, toName, otp }) {
-    const cfg = getEmailJsConfig();
-    if (!cfg.serviceId || !cfg.templateId || !cfg.publicKey) {
-      return { ok: false, notConfigured: true };
-    }
-    if (typeof global.fetch !== 'function') {
-      return { ok: false, error: 'Trình duyệt không hỗ trợ fetch để gọi EmailJS.' };
-    }
-    try {
-      const resp = await global.fetch('https://api.emailjs.com/api/v1.0/email/send', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          service_id: cfg.serviceId,
-          template_id: cfg.templateId,
-          user_id: cfg.publicKey,
-          template_params: {
-            to_email: toEmail,
-            email: toEmail,
-            to_name: toName || toEmail.split('@')[0],
-            otp_code: otp,
-            otp: otp,
-            app_name: 'Thư viện số MUCE',
-            expire_minutes: '5',
-          },
-        }),
-      });
-      if (!resp.ok) {
-        const text = await resp.text();
-        return { ok: false, error: `EmailJS trả về lỗi (${resp.status}): ${text || 'Kiểm tra lại Service/Template/Public Key'}` };
+      const activeUser = auth.currentUser || cred.user;
+      if (!isUserEmailVerified(activeUser)) {
+        await signOut();
+        return {
+          ok: false,
+          needsVerification: true,
+          email: cleanEmail,
+          error: `Email ${cleanEmail} chưa được xác thực. Hãy mở hộp thư (hoặc Spam) bấm vào liên kết xác nhận của Firebase, hoặc bấm "Gửi lại email xác thực".`,
+        };
       }
-      return { ok: true };
+      let profile = null;
+      try {
+        profile = await upsertUserProfile(activeUser);
+      } catch (e) {
+        // Không chặn đăng nhập nếu Firestore rules chưa mở
+      }
+      if (profile && profile.disabled) {
+        await signOut();
+        return { ok: false, error: 'Tài khoản của bạn đã bị quản trị viên khoá quyền truy cập.' };
+      }
+      return { ok: true, user: activeUser, profile };
     } catch (err) {
-      return { ok: false, error: 'Không thể kết nối EmailJS để gửi OTP qua email.' };
+      return { ok: false, error: translateError(err) };
     }
   }
 
-  async function requestRegistrationOtp({ name, email, password, studentCode, faculty, className, phone }) {
+  async function resendVerificationEmail(email, password) {
+    if (!auth) return { ok: false, error: initError || 'Firebase chưa sẵn sàng.' };
+    const cleanEmail = (email || '').trim().toLowerCase();
+    if (!isMuceEmail(cleanEmail)) {
+      return { ok: false, error: `Chỉ hỗ trợ email đuôi ${ALLOWED_DOMAIN}.` };
+    }
+    if (!password) {
+      return { ok: false, error: 'Vui lòng nhập mật khẩu của tài khoản để gửi lại email xác thực.' };
+    }
+    try {
+      const cred = await auth.signInWithEmailAndPassword(cleanEmail, password);
+      if (cred.user && typeof cred.user.reload === 'function') {
+        try { await cred.user.reload(); } catch (e) { /* ignore */ }
+      }
+      const activeUser = auth.currentUser || cred.user;
+      if (isUserEmailVerified(activeUser)) {
+        return { ok: true, alreadyVerified: true, message: `Email ${cleanEmail} đã được xác thực rồi, bạn có thể đăng nhập ngay!` };
+      }
+      if (activeUser && typeof activeUser.sendEmailVerification === 'function') {
+        await activeUser.sendEmailVerification();
+      }
+      await signOut();
+      return {
+        ok: true,
+        message: `Đã gửi lại email xác thực tới ${cleanEmail}. Vui lòng mở hộp thư (kiểm tra cả Spam) để bấm xác nhận.`,
+      };
+    } catch (err) {
+      return { ok: false, error: translateError(err) };
+    }
+  }
+
+  async function registerWithEmail({ name, email, password, studentCode, faculty, className, phone }) {
     const cleanName = (name || '').trim();
     const cleanEmail = (email || '').trim().toLowerCase();
     const cleanCode = (studentCode || '').trim().toUpperCase();
@@ -295,152 +268,32 @@
     }
     if (!auth) return { ok: false, error: initError || 'Firebase chưa sẵn sàng.' };
 
-    // Kiểm tra nhanh nếu email đã tồn tại trong Firebase Auth
     try {
-      if (typeof auth.fetchSignInMethodsForEmail === 'function') {
-        const methods = await auth.fetchSignInMethodsForEmail(cleanEmail);
-        if (methods && methods.length > 0) {
-          return { ok: false, error: 'Email này đã được đăng ký trước đó. Hãy đăng nhập hoặc dùng Quên mật khẩu.' };
-        }
+      const cred = await auth.createUserWithEmailAndPassword(cleanEmail, pwd);
+      if (cleanName && cred.user.updateProfile) {
+        await cred.user.updateProfile({ displayName: cleanName });
       }
-    } catch (e) {
-      // Bỏ qua nếu Email Enumeration Protection được bật trên Firebase project
-    }
-
-    const otp = String(Math.floor(100000 + Math.random() * 900000));
-    const pending = {
-      name: cleanName,
-      email: cleanEmail,
-      password: pwd,
-      studentCode: cleanCode,
-      faculty: cleanFaculty,
-      className: cleanClass,
-      phone: cleanPhone,
-      role: 'student', // Đăng ký công khai luôn mặc định là Sinh viên
-      otp,
-      attempts: 0,
-      expiresAt: Date.now() + OTP_TTL_MS,
-      sentMode: 'simulated',
-    };
-
-    if (hasEmailJsConfigured()) {
-      const mailRes = await sendOtpViaEmailJs({ toEmail: cleanEmail, toName: cleanName, otp });
-      if (!mailRes.ok) {
-        return { ok: false, error: mailRes.error };
-      }
-      pending.sentMode = 'emailjs';
-      setPendingOtp(pending);
-      return {
-        ok: true,
-        sentMode: 'emailjs',
-        message: `Đã gửi mã OTP 6 số tới hộp thư ${cleanEmail} (hiệu lực 5 phút).`,
-      };
-    }
-
-    setPendingOtp(pending);
-    return {
-      ok: true,
-      sentMode: 'simulated',
-      simulatedOtp: otp,
-      message: `Chưa cấu hình EmailJS SMTP nên hệ thống hiển thị mã OTP kiểm thử: ${otp} (hiệu lực 5 phút).`,
-    };
-  }
-
-  async function verifyRegistrationOtpAndCreate(otpInput) {
-    const pending = getPendingOtp();
-    if (!pending) {
-      return { ok: false, expired: true, error: 'Mã OTP đã hết hạn hoặc chưa được tạo. Vui lòng gửi lại mã OTP.' };
-    }
-    const cleanOtp = (otpInput || '').trim();
-    if (!/^\d{6}$/.test(cleanOtp)) {
-      return { ok: false, error: 'Vui lòng nhập đúng mã OTP gồm 6 chữ số.' };
-    }
-    if (cleanOtp !== pending.otp) {
-      pending.attempts = (pending.attempts || 0) + 1;
-      if (pending.attempts >= OTP_MAX_ATTEMPTS) {
-        clearPendingOtp();
-        return { ok: false, expired: true, error: 'Bạn nhập sai OTP quá 5 lần. Vui lòng yêu cầu mã OTP mới.' };
-      }
-      setPendingOtp(pending);
-      return { ok: false, error: `Mã OTP không chính xác (còn ${OTP_MAX_ATTEMPTS - pending.attempts} lần thử).` };
-    }
-
-    const regRes = await registerWithEmail({
-      name: pending.name,
-      email: pending.email,
-      password: pending.password,
-      studentCode: pending.studentCode,
-      faculty: pending.faculty,
-      className: pending.className,
-      phone: pending.phone,
-      role: 'student',
-    });
-    if (!regRes.ok) {
-      return regRes;
-    }
-    clearPendingOtp();
-
-    // Gửi thêm email xác thực Firebase chính thức nếu khả dụng
-    try {
-      if (regRes.user && typeof regRes.user.sendEmailVerification === 'function') {
-        await regRes.user.sendEmailVerification();
-      }
-    } catch (e) {
-      // ignore
-    }
-    return regRes;
-  }
-
-  async function signInWithEmail(email, password) {
-    if (!auth) return { ok: false, error: initError || 'Firebase chưa sẵn sàng.' };
-    const cleanEmail = (email || '').trim().toLowerCase();
-    if (!isMuceEmail(cleanEmail)) {
-      return { ok: false, error: `Chỉ cho phép đăng nhập bằng email đuôi ${ALLOWED_DOMAIN}.` };
-    }
-    try {
-      const cred = await auth.signInWithEmailAndPassword(cleanEmail, password);
-      let profile = null;
       try {
-        profile = await upsertUserProfile(cred.user);
-      } catch (e) {
-        // Không chặn đăng nhập nếu Firestore rules chưa mở
-      }
-      if (profile && profile.disabled) {
-        await auth.signOut();
-        return { ok: false, error: 'Tài khoản của bạn đã bị quản trị viên khoá quyền truy cập.' };
-      }
-      return { ok: true, user: cred.user, profile };
-    } catch (err) {
-      return { ok: false, error: translateError(err) };
-    }
-  }
-
-  async function registerWithEmail({ name, email, password, studentCode, faculty, className, phone }) {
-    if (!auth) return { ok: false, error: initError || 'Firebase chưa sẵn sàng.' };
-    const cleanEmail = (email || '').trim().toLowerCase();
-    if (!isMuceEmail(cleanEmail)) {
-      return { ok: false, error: `Chỉ chấp nhận email có đuôi ${ALLOWED_DOMAIN} để đăng ký.` };
-    }
-    try {
-      const cred = await auth.createUserWithEmailAndPassword(cleanEmail, password);
-      const displayName = (name || '').trim();
-      if (displayName && cred.user.updateProfile) {
-        await cred.user.updateProfile({ displayName });
-      }
-      let profile = null;
-      try {
-        profile = await upsertUserProfile(cred.user, {
-          displayName: displayName || cleanEmail.split('@')[0],
-          studentCode: (studentCode || '').trim().toUpperCase(),
-          faculty: (faculty || '').trim(),
-          className: (className || '').trim(),
-          phone: (phone || '').trim(),
+        await upsertUserProfile(cred.user, {
+          displayName: cleanName,
+          studentCode: cleanCode,
+          faculty: cleanFaculty,
+          className: cleanClass,
+          phone: cleanPhone,
           role: 'student',
         });
       } catch (e) {
         // Ignore Firestore rule error during registration
       }
-      return { ok: true, user: cred.user, profile };
+      if (cred.user && typeof cred.user.sendEmailVerification === 'function') {
+        await cred.user.sendEmailVerification();
+      }
+      await signOut();
+      return {
+        ok: true,
+        email: cleanEmail,
+        message: `Đã tạo tài khoản và gửi email xác thực trực tiếp tới ${cleanEmail}. Vui lòng mở hộp thư (kiểm tra cả Spam), bấm vào liên kết xác thực rồi đăng nhập!`,
+      };
     } catch (err) {
       return { ok: false, error: translateError(err) };
     }
@@ -631,20 +484,15 @@
   global.MuceFirebase = {
     ALLOWED_DOMAIN,
     isMuceEmail,
+    isUserEmailVerified,
     isAvailable,
     isFileProtocol,
     getInitError: () => initError,
     getCurrentUser,
     getCloudStatus,
     onAuthChange,
-    getEmailJsConfig,
-    saveEmailJsConfig,
-    hasEmailJsConfigured,
-    getPendingOtp,
-    clearPendingOtp,
-    requestRegistrationOtp,
-    verifyRegistrationOtpAndCreate,
     signInWithEmail,
+    resendVerificationEmail,
     registerWithEmail,
     signInWithGoogle,
     sendPasswordReset,

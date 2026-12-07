@@ -131,7 +131,8 @@
   function getAuth() {
     if (global.MuceFirebase && global.MuceFirebase.isAvailable()) {
       const fbUser = global.MuceFirebase.getCurrentUser();
-      if (fbUser) {
+      const verified = fbUser && (!global.MuceFirebase.isUserEmailVerified || global.MuceFirebase.isUserEmailVerified(fbUser));
+      if (verified) {
         const cached = global.MuceFirebase.getCachedProfile ? global.MuceFirebase.getCachedProfile() : null;
         const prof = cached && cached.uid === fbUser.uid ? cached : null;
         return {
