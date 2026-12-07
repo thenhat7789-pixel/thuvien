@@ -852,10 +852,53 @@
         return;
       }
 
-      if (target.id === 'btnResetDemoGlobal') {
-        if (global.confirm('Khôi phục toàn bộ dữ liệu mẫu (39 đầu sách, 12 bạn đọc, 60 phiếu mượn)? Các thay đổi hiện tại trong trình duyệt sẽ được đặt lại.')) {
+      if (target.id === 'btnResetDemoGlobal' || target.getAttribute('data-open-reset-modal')) {
+        const state = global.MuceStore.loadState();
+        showModal(global.MuceViews.renderResetDataModal(state));
+        return;
+      }
+
+      if (target.id === 'btnResetDemoFromModal') {
+        if (global.confirm('Khôi phục toàn bộ dữ liệu mẫu (39 đầu sách, 12 bạn đọc, 60 phiếu mượn)? Các thay đổi hiện tại sẽ được đặt lại.')) {
           global.MuceStore.resetDemo();
+          const modalEl = document.getElementById('appModal');
+          if (modalEl && global.bootstrap && global.bootstrap.Modal) {
+            const inst = global.bootstrap.Modal.getInstance(modalEl);
+            if (inst) inst.hide();
+          }
           setFlash('success', 'Đã khôi phục dữ liệu mẫu Thư viện MUCE thành công.');
+          renderCurrentRoute();
+        }
+        return;
+      }
+
+      const clearScope = target.getAttribute('data-clear-loans');
+      if (clearScope) {
+        const confirmMsgs = {
+          returned: 'Xoá toàn bộ phiếu Đã trả khỏi hệ thống?',
+          unreturned: 'Xoá toàn bộ phiếu Chưa trả (đang mượn & quá hạn) và hoàn lại số lượng sách về kho?',
+          all: 'Reset hoàn toàn toàn bộ dữ liệu Mượn - Trả & Đặt trước về 0?',
+          all_with_members: 'Reset sạch toàn bộ Bạn đọc, Mượn - Trả & Đặt trước về 0? (Chỉ giữ Kho sách & Khoa/Ngành)',
+        };
+        if (global.confirm(confirmMsgs[clearScope] || 'Xác nhận thao tác làm sạch dữ liệu?')) {
+          const res = global.MuceStore.clearLoansByScope(clearScope);
+          const modalEl = document.getElementById('appModal');
+          if (modalEl && global.bootstrap && global.bootstrap.Modal) {
+            const inst = global.bootstrap.Modal.getInstance(modalEl);
+            if (inst) inst.hide();
+          }
+          setFlash(res.ok ? 'success' : 'danger', res.message);
+          renderCurrentRoute();
+        }
+        return;
+      }
+
+      const deleteLoanId = target.getAttribute('data-delete-loan');
+      if (deleteLoanId) {
+        const title = target.getAttribute('data-book-title') || '';
+        if (global.confirm(`Bạn có chắc chắn muốn xoá phiếu mượn #${deleteLoanId} ("${title}")?`)) {
+          const res = global.MuceStore.deleteLoan(Number(deleteLoanId));
+          setFlash(res.ok ? 'success' : 'danger', res.message);
           renderCurrentRoute();
         }
         return;

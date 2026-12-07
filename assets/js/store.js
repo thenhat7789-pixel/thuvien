@@ -538,6 +538,72 @@
     };
   }
 
+  function recalculateBookAvailability(state) {
+    const activeByBook = new Map();
+    for (const l of state.loans) {
+      if (!l.returnDate) {
+        activeByBook.set(l.bookId, (activeByBook.get(l.bookId) || 0) + 1);
+      }
+    }
+    for (const book of state.books) {
+      const borrowed = activeByBook.get(book.id) || 0;
+      book.available = Math.max(0, book.quantity - borrowed);
+    }
+  }
+
+  function deleteLoan(loanId) {
+    const state = loadState();
+    const idx = state.loans.findIndex((l) => l.id === Number(loanId));
+    if (idx === -1) {
+      return { ok: false, message: 'Không tìm thấy phiếu mượn cần xoá.' };
+    }
+    const [removed] = state.loans.splice(idx, 1);
+    recalculateBookAvailability(state);
+    saveState(state);
+    return {
+      ok: true,
+      message: `Đã xoá phiếu mượn #${removed.id}.`,
+    };
+  }
+
+  function clearLoansByScope(scope) {
+    const state = loadState();
+    let message = '';
+    if (scope === 'returned') {
+      const before = state.loans.length;
+      state.loans = state.loans.filter((l) => !l.returnDate);
+      const removed = before - state.loans.length;
+      message = `Đã xoá ${removed} phiếu Đã trả (giữ nguyên các phiếu đang mượn / quá hạn).`;
+    } else if (scope === 'unreturned') {
+      const before = state.loans.length;
+      state.loans = state.loans.filter((l) => Boolean(l.returnDate));
+      const removed = before - state.loans.length;
+      recalculateBookAvailability(state);
+      message = `Đã xoá ${removed} phiếu Chưa trả (đang mượn & quá hạn) và hoàn lại số lượng sách về kho.`;
+    } else if (scope === 'all') {
+      state.loans = [];
+      state.reservations = [];
+      state.nextIds.loan = 1;
+      state.nextIds.reservation = 1;
+      recalculateBookAvailability(state);
+      message = 'Đã reset hoàn toàn toàn bộ dữ liệu Mượn - Trả & Đặt trước về 0 (giữ nguyên Kho sách & Bạn đọc).';
+    } else if (scope === 'all_with_members') {
+      state.loans = [];
+      state.reservations = [];
+      state.members = [];
+      state.nextIds.loan = 1;
+      state.nextIds.reservation = 1;
+      state.nextIds.member = 1;
+      setStudentId(null);
+      recalculateBookAvailability(state);
+      message = 'Đã reset sạch toàn bộ Bạn đọc, Mượn - Trả & Đặt trước về 0 (giữ nguyên Kho sách & Khoa/Ngành).';
+    } else {
+      return { ok: false, message: 'Tuỳ chọn làm sạch không hợp lệ.' };
+    }
+    saveState(state);
+    return { ok: true, message };
+  }
+
   // ---------- Student Portal ----------
   function registerStudent(payload) {
     const state = loadState();
@@ -824,6 +890,8 @@
     createLoan,
     renewLoan,
     returnLoan,
+    deleteLoan,
+    clearLoansByScope,
     registerStudent,
     studentBorrowBook,
     createReservation,

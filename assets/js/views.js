@@ -1860,6 +1860,9 @@
             <p class="page-subtitle">Quản lý ${filtered.length} phiếu mượn tài liệu của sinh viên và cán bộ giảng viên</p>
           </div>
           <div class="d-flex gap-2 flex-wrap">
+            <button type="button" class="btn btn-outline-danger" data-open-reset-modal="1">
+              <i class="bi bi-arrow-counterclockwise"></i> Reset dữ liệu
+            </button>
             <button type="button" class="btn btn-outline-success" id="btnExportCsvLoans">
               <i class="bi bi-file-earmark-spreadsheet"></i> Xuất Excel (CSV)
             </button>
@@ -1971,6 +1974,10 @@
                         ` : ''}
                         <button type="button" class="btn btn-sm btn-outline-secondary py-1 px-2 ms-1" data-print-loan="${l.id}" title="Xem & In phiếu mượn/trả">
                           <i class="bi bi-printer"></i>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-danger py-1 px-2 ms-1"
+                                data-delete-loan="${l.id}" data-book-title="${esc(book?.title || '')}" title="Xoá phiếu này">
+                          <i class="bi bi-trash3"></i>
                         </button>
                       </td>
                     </tr>
@@ -2372,7 +2379,10 @@
             <p class="page-subtitle">${isAdmin ? 'Hồ sơ cá nhân, đổi mật khẩu và cấp chức vụ (Sinh viên / Cán bộ / Quản trị viên)' : 'Thông tin tài khoản MUCE và đổi mật khẩu'}</p>
           </div>
           ${isAdmin ? `
-            <div class="d-flex gap-2">
+            <div class="d-flex gap-2 flex-wrap">
+              <button type="button" class="btn btn-outline-danger" data-open-reset-modal="1">
+                <i class="bi bi-arrow-counterclockwise"></i> Reset dữ liệu Mượn - Trả
+              </button>
               <button type="button" class="btn btn-outline-primary" id="btnRefreshAccounts">
                 <i class="bi bi-arrow-clockwise"></i> Làm mới danh sách
               </button>
@@ -2546,10 +2556,80 @@
     };
   }
 
+  function renderResetDataModal(state) {
+    const returnedCount = state.loans.filter((l) => Boolean(l.returnDate)).length;
+    const unreturnedCount = state.loans.filter((l) => !l.returnDate).length;
+    const reserveCount = (state.reservations || []).filter((r) => r.status === 'WAITING').length;
+
+    return {
+      title: 'Làm sạch / Reset dữ liệu Hệ thống',
+      bodyHtml: `
+        <div class="alert alert-warning small mb-3">
+          <i class="bi bi-exclamation-triangle-fill"></i>
+          <div>Chọn mức độ làm sạch dữ liệu phù hợp (mọi thay đổi sẽ tự đồng bộ lên Cloud Firestore nếu đang kết nối):</div>
+        </div>
+
+        <div class="list-group">
+          <div class="list-group-item d-flex justify-content-between align-items-center gap-3 py-3">
+            <div>
+              <div class="fw-bold text-dark">1. Xoá toàn bộ phiếu Đã trả</div>
+              <div class="small text-muted">Dọn sạch lịch sử đã hoàn trả (${returnedCount} phiếu). Giữ nguyên người đang mượn &amp; quá hạn.</div>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-primary flex-shrink-0" data-clear-loans="returned" ${returnedCount === 0 ? 'disabled' : ''}>
+              Xoá ${returnedCount} phiếu
+            </button>
+          </div>
+
+          <div class="list-group-item d-flex justify-content-between align-items-center gap-3 py-3">
+            <div>
+              <div class="fw-bold text-dark">2. Xoá toàn bộ phiếu Chưa trả (Đang mượn &amp; Quá hạn)</div>
+              <div class="small text-muted">Xoá ${unreturnedCount} phiếu chưa trả và tự động cộng lại số lượng sách khả dụng về kho.</div>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-warning flex-shrink-0" data-clear-loans="unreturned" ${unreturnedCount === 0 ? 'disabled' : ''}>
+              Xoá ${unreturnedCount} phiếu
+            </button>
+          </div>
+
+          <div class="list-group-item d-flex justify-content-between align-items-center gap-3 py-3">
+            <div>
+              <div class="fw-bold text-danger">3. Reset hoàn toàn Mượn - Trả &amp; Đặt trước về 0</div>
+              <div class="small text-muted">Xoá sạch cả người mượn, người trả, người chưa trả (${state.loans.length} phiếu) và ${reserveCount} đặt trước. Giữ nguyên Kho sách &amp; Bạn đọc.</div>
+            </div>
+            <button type="button" class="btn btn-sm btn-danger flex-shrink-0" data-clear-loans="all">
+              Reset về 0
+            </button>
+          </div>
+
+          <div class="list-group-item d-flex justify-content-between align-items-center gap-3 py-3">
+            <div>
+              <div class="fw-bold text-danger">4. Reset sạch cả Bạn đọc + Mượn - Trả về 0</div>
+              <div class="small text-muted">Xoá toàn bộ ${state.members.length} bạn đọc và ${state.loans.length} phiếu mượn để nhập dữ liệu thật từ đầu (chỉ giữ Kho sách &amp; Khoa/Ngành).</div>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-danger flex-shrink-0" data-clear-loans="all_with_members">
+              Reset sạch
+            </button>
+          </div>
+
+          <div class="list-group-item d-flex justify-content-between align-items-center gap-3 py-3 bg-light">
+            <div>
+              <div class="fw-bold text-dark">5. Khôi phục dữ liệu mẫu ban đầu</div>
+              <div class="small text-muted">Nạp lại 39 đầu sách, 12 bạn đọc và 60 phiếu mượn mẫu để demo.</div>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-secondary flex-shrink-0" id="btnResetDemoFromModal">
+              Nạp mẫu
+            </button>
+          </div>
+        </div>
+      `,
+      footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Đóng</button>`,
+    };
+  }
+
   global.MuceViews = {
     renderLogin,
     renderAccountsPage,
     renderEmailJsConfigModal,
+    renderResetDataModal,
     renderDashboard,
     renderBookList,
     renderBookForm,
