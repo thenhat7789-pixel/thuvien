@@ -298,13 +298,6 @@
                 </form>
               `}
 
-              <div class="p-3 rounded-3 mt-4 text-center" style="background: #f8fafc; border: 1px dashed var(--border-color);">
-                <div class="small text-muted mb-1"><i class="bi bi-info-circle text-primary me-1"></i> Dùng thử offline (không cần Firebase):</div>
-                <button type="button" class="btn btn-sm btn-outline-primary" id="btnQuickDemoLogin">
-                  <i class="bi bi-lightning-charge"></i> Đăng nhập Demo Quản trị viên
-                </button>
-              </div>
-
               <div class="text-center mt-4 pt-3 border-top">
                 <a href="#student-register" class="small text-decoration-none text-muted">
                   <i class="bi bi-mortarboard me-1"></i> Mượn nhanh không cần tài khoản? <b>Khai báo thẻ SV</b>
@@ -2337,7 +2330,6 @@
     const myRole = roleLabel(auth && auth.role);
     const users = (usersResult && usersResult.users) || [];
     const usersErr = usersResult && !usersResult.ok ? usersResult.error : '';
-    const hasAnyAdmin = users.some((u) => u.role === 'admin');
 
     return `
       <div class="fade-in-view">
@@ -2394,20 +2386,10 @@
                       <button class="btn btn-primary" type="submit">Đổi MK</button>
                     </div>
                   </form>
-
-                  ${!isAdmin && usersResult && usersResult.ok && !hasAnyAdmin ? `
-                    <div class="alert alert-warning small mt-4 mb-0">
-                      <div class="fw-bold mb-1"><i class="bi bi-shield-exclamation me-1"></i> Thiết lập Quản trị viên ban đầu</div>
-                      <div class="mb-2">Hệ thống chưa có Quản trị viên Firebase nào. Nếu bạn là chủ hệ thống, bấm nút dưới để kích hoạt quyền Quản trị viên gốc:</div>
-                      <button type="button" class="btn btn-sm btn-warning fw-bold" id="btnClaimInitialAdmin">
-                        <i class="bi bi-shield-check"></i> Kích hoạt quyền Quản trị viên gốc
-                      </button>
-                    </div>
-                  ` : ''}
                 ` : `
                   <div class="alert alert-info small mb-0">
                     <i class="bi bi-info-circle-fill"></i>
-                    Bạn đang dùng tài khoản Demo offline. Hãy đăng nhập bằng email <code>@muce.edu.vn</code> để đồng bộ và quản lý tài khoản trên Firebase.
+                    Hãy đăng nhập bằng tài khoản Firebase (<code>@muce.edu.vn</code>) để đồng bộ và quản lý tài khoản.
                   </div>
                 `}
               </div>
@@ -2442,26 +2424,31 @@
                         <tbody>
                           ${users.map((u) => {
                             const isSelf = auth.uid && u.uid === auth.uid;
-                            const badge = roleLabel(u.role);
+                            const isRoot = Boolean(global.MuceFirebase && global.MuceFirebase.isRootAdminEmail && global.MuceFirebase.isRootAdminEmail(u.email));
+                            const badge = roleLabel(isRoot ? 'admin' : u.role);
                             return `
                               <tr>
                                 <td>
-                                  <div class="fw-bold text-dark">${esc(u.displayName || '—')} ${isSelf ? '<span class="badge badge-soft-info ms-1">Bạn</span>' : ''}</div>
+                                  <div class="fw-bold text-dark">
+                                    ${esc(u.displayName || '—')}
+                                    ${isRoot ? '<span class="badge badge-soft-primary ms-1">Admin gốc</span>' : ''}
+                                    ${isSelf ? '<span class="badge badge-soft-info ms-1">Bạn</span>' : ''}
+                                  </div>
                                   <div class="small text-muted font-monospace">${esc(u.email)}</div>
                                   ${u.studentCode ? `<div class="small text-muted">Mã SV: ${esc(u.studentCode)}</div>` : ''}
                                 </td>
                                 <td><span class="badge ${badge.cls}">${badge.text}</span></td>
                                 <td>
-                                  ${u.disabled ? '<span class="badge badge-soft-danger">Đã khoá</span>' : '<span class="badge badge-soft-success">Hoạt động</span>'}
+                                  ${u.disabled && !isRoot ? '<span class="badge badge-soft-danger">Đã khoá</span>' : '<span class="badge badge-soft-success">Hoạt động</span>'}
                                 </td>
                                 <td class="text-end text-nowrap">
                                   <div class="d-inline-flex align-items-center gap-1">
-                                    <select class="form-select form-select-sm" style="width: auto;" data-set-user-role="${esc(u.uid)}" ${!isFirebase ? 'disabled' : ''}>
-                                      <option value="student" ${u.role === 'student' || !u.role ? 'selected' : ''}>Học sinh / Sinh viên</option>
-                                      <option value="staff" ${u.role === 'staff' ? 'selected' : ''}>Người quản lý</option>
-                                      <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Quản trị viên (Admin)</option>
+                                    <select class="form-select form-select-sm" style="width: auto;" data-set-user-role="${esc(u.uid)}" ${!isFirebase || isRoot ? 'disabled' : ''}>
+                                      <option value="student" ${!isRoot && (u.role === 'student' || !u.role) ? 'selected' : ''}>Học sinh / Sinh viên</option>
+                                      <option value="staff" ${!isRoot && u.role === 'staff' ? 'selected' : ''}>Người quản lý</option>
+                                      <option value="admin" ${isRoot || u.role === 'admin' ? 'selected' : ''}>Quản trị viên (Admin)</option>
                                     </select>
-                                    ${!isSelf ? `
+                                    ${!isSelf && !isRoot ? `
                                       <button type="button" class="btn btn-sm ${u.disabled ? 'btn-outline-success' : 'btn-outline-danger'} py-1 px-2"
                                               data-toggle-user-lock="${esc(u.uid)}" data-next-lock="${u.disabled ? '0' : '1'}" ${!isFirebase ? 'disabled' : ''}>
                                         ${u.disabled ? 'Mở khoá' : 'Khoá'}

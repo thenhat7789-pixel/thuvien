@@ -518,7 +518,7 @@
           document.getElementById('appView').innerHTML = global.MuceViews.renderLogin({
             tab: 'login',
             values: { username },
-            error: 'Firebase chưa khả dụng. Hãy kiểm tra mạng hoặc dùng nút Đăng nhập Demo cục bộ bên dưới.',
+            error: 'Firebase chưa sẵn sàng. Vui lòng kiểm tra kết nối mạng và tải lại trang.',
           });
         }
       } else if (form.id === 'firebaseRegisterForm') {
@@ -724,13 +724,6 @@
         return;
       }
 
-      if (target.id === 'btnClaimInitialAdmin') {
-        const res = await global.MuceFirebase.claimInitialAdminIfNone();
-        setFlash(res.ok ? 'success' : 'danger', res.ok ? res.message : res.error);
-        renderCurrentRoute();
-        return;
-      }
-
       if (target.id === 'btnResendVerification') {
         const emailInput = document.getElementById('loginUsername');
         const passInput = document.getElementById('loginPassword');
@@ -771,15 +764,6 @@
         const res = await global.MuceFirebase.setUserDisabled(lockUid, nextLock);
         setFlash(res.ok ? 'success' : 'danger', res.ok ? res.message : res.error);
         renderCurrentRoute();
-        return;
-      }
-
-      if (target.id === 'btnQuickDemoLogin') {
-        const res = global.MuceStore.login('admin', 'admin123');
-        if (res.ok) {
-          setFlash('success', 'Đã đăng nhập với tài khoản Demo Quản trị viên.');
-          navigate('#dashboard');
-        }
         return;
       }
 

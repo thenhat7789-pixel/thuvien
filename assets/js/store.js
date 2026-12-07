@@ -5,7 +5,6 @@
   'use strict';
 
   const STORAGE_KEY = 'muce_library_state_v1';
-  const AUTH_KEY = 'muce_library_auth_v1';
   const STUDENT_KEY = 'muce_library_student_v1';
   const MAX_ACTIVE_LOANS = 3;
   const MAX_RENEWALS = 2;
@@ -135,13 +134,14 @@
       if (verified) {
         const cached = global.MuceFirebase.getCachedProfile ? global.MuceFirebase.getCachedProfile() : null;
         const prof = cached && cached.uid === fbUser.uid ? cached : null;
+        const isRoot = global.MuceFirebase.isRootAdminEmail && global.MuceFirebase.isRootAdminEmail(fbUser.email);
         return {
           loggedIn: true,
           mode: 'firebase',
           uid: fbUser.uid,
           email: fbUser.email || '',
           username: (prof && prof.displayName) || fbUser.displayName || (fbUser.email ? fbUser.email.split('@')[0] : 'Sinh viên'),
-          role: (prof && prof.role) || 'student',
+          role: isRoot ? 'admin' : ((prof && prof.role) || 'student'),
           studentCode: (prof && prof.studentCode) || '',
           faculty: (prof && prof.faculty) || '',
           className: (prof && prof.className) || '',
@@ -149,39 +149,10 @@
         };
       }
     }
-    try {
-      const raw = global.localStorage.getItem(AUTH_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && parsed.loggedIn) {
-          return {
-            ...parsed,
-            mode: 'demo',
-            role: parsed.role || 'admin',
-            email: 'admin@muce.edu.vn',
-            uid: null,
-          };
-        }
-      }
-    } catch (e) {
-      // ignore
-    }
     return { loggedIn: false, mode: null, role: null, username: null, email: null, uid: null };
   }
 
-  function login(username, password) {
-    const u = (username || '').trim();
-    const p = password || '';
-    if (u === 'admin' && p === 'admin123') {
-      const auth = { loggedIn: true, username: 'admin', mode: 'demo', role: 'admin' };
-      global.localStorage.setItem(AUTH_KEY, JSON.stringify(auth));
-      return { ok: true, auth };
-    }
-    return { ok: false, error: 'Tên đăng nhập hoặc mật khẩu không chính xác.' };
-  }
-
   function logout() {
-    global.localStorage.removeItem(AUTH_KEY);
     setStudentId(null);
     if (global.MuceFirebase && global.MuceFirebase.isAvailable()) {
       global.MuceFirebase.signOut();
@@ -874,7 +845,6 @@
     loadState,
     resetDemo,
     getAuth,
-    login,
     logout,
     syncLoggedInStudentMember,
     getStudentId,

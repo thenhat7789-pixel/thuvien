@@ -123,22 +123,31 @@
     }
   }
 
+  const ROOT_ADMIN_EMAILS = ['nguyenthenhat.d23ctc1@muce.edu.vn'];
+
+  function isRootAdminEmail(email) {
+    const normalized = String(email || '').trim().toLowerCase();
+    return Boolean(normalized && ROOT_ADMIN_EMAILS.includes(normalized));
+  }
+
   async function upsertUserProfile(user, extra) {
     if (!db || !user) return null;
     const ref = db.collection('users').doc(user.uid);
     const snap = await ref.get();
     const existing = snap.exists ? snap.data() : {};
     const e = extra || {};
+    const emailVal = user.email || existing.email || '';
+    const rootAdmin = isRootAdminEmail(emailVal);
     const profile = {
       uid: user.uid,
-      email: user.email || existing.email || '',
+      email: emailVal,
       displayName: e.displayName || user.displayName || existing.displayName || (user.email ? user.email.split('@')[0] : 'Sinh viên'),
-      role: e.role || existing.role || 'student',
+      role: rootAdmin ? 'admin' : (e.role || existing.role || 'student'),
       studentCode: e.studentCode !== undefined ? e.studentCode : (existing.studentCode || ''),
       faculty: e.faculty !== undefined ? e.faculty : (existing.faculty || ''),
       className: e.className !== undefined ? e.className : (existing.className || ''),
       phone: e.phone !== undefined ? e.phone : (existing.phone || ''),
-      disabled: existing.disabled === true,
+      disabled: rootAdmin ? false : existing.disabled === true,
       provider: (user.providerData && user.providerData[0] && user.providerData[0].providerId) || 'password',
       lastLoginAt: new Date().toISOString(),
       createdAt: existing.createdAt || new Date().toISOString(),
@@ -151,9 +160,19 @@
   async function getUserProfile(uid) {
     if (!db || !uid) return null;
     try {
-      const snap = await db.collection('users').doc(uid).get();
+      const ref = db.collection('users').doc(uid);
+      const snap = await ref.get();
       if (!snap.exists) return null;
       const data = snap.data();
+      if (isRootAdminEmail(data.email) && (data.role !== 'admin' || data.disabled === true)) {
+        data.role = 'admin';
+        data.disabled = false;
+        try {
+          await ref.set({ role: 'admin', disabled: false }, { merge: true });
+        } catch (syncErr) {
+          // Bỏ qua nếu không đủ quyền ghi, vẫn áp dụng quyền admin cục bộ
+        }
+      }
       if (auth && auth.currentUser && auth.currentUser.uid === uid) {
         setCachedProfile(data);
       }
@@ -424,7 +443,13 @@
   async function updateUserRole(uid, role) {
     if (!db) return { ok: false, error: 'Firestore chưa sẵn sàng.' };
     try {
-      await db.collection('users').doc(uid).set({ role }, { merge: true });
+      const ref = db.collection('users').doc(uid);
+      const snap = await ref.get();
+      const targetEmail = snap.exists ? snap.data().email : '';
+      if (isRootAdminEmail(targetEmail) && role !== 'admin') {
+        return { ok: false, error: 'Không thể hạ quyền Quản trị viên gốc.' };
+      }
+      await ref.set({ role }, { merge: true });
       return { ok: true, message: 'Đã cập nhật vai trò tài khoản.' };
     } catch (err) {
       return { ok: false, error: translateError(err) };
@@ -434,7 +459,13 @@
   async function setUserDisabled(uid, disabled) {
     if (!db) return { ok: false, error: 'Firestore chưa sẵn sàng.' };
     try {
-      await db.collection('users').doc(uid).set({ disabled: Boolean(disabled) }, { merge: true });
+      const ref = db.collection('users').doc(uid);
+      const snap = await ref.get();
+      const targetEmail = snap.exists ? snap.data().email : '';
+      if (isRootAdminEmail(targetEmail) && Boolean(disabled)) {
+        return { ok: false, error: 'Không thể khoá Quản trị viên gốc.' };
+      }
+      await ref.set({ disabled: Boolean(disabled) }, { merge: true });
       return { ok: true, message: disabled ? 'Đã khoá tài khoản.' : 'Đã mở khoá tài khoản.' };
     } catch (err) {
       return { ok: false, error: translateError(err) };
@@ -484,6 +515,7 @@
   global.MuceFirebase = {
     ALLOWED_DOMAIN,
     isMuceEmail,
+    isRootAdminEmail,
     isUserEmailVerified,
     isAvailable,
     isFileProtocol,
