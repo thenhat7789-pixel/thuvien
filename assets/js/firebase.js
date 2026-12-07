@@ -148,6 +148,7 @@
       className: e.className !== undefined ? e.className : (existing.className || ''),
       phone: e.phone !== undefined ? e.phone : (existing.phone || ''),
       disabled: rootAdmin ? false : existing.disabled === true,
+      adminApproved: e.adminApproved !== undefined ? Boolean(e.adminApproved) : existing.adminApproved === true,
       provider: (user.providerData && user.providerData[0] && user.providerData[0].providerId) || 'password',
       lastLoginAt: new Date().toISOString(),
       createdAt: existing.createdAt || new Date().toISOString(),
@@ -192,7 +193,9 @@
     if (!user) return false;
     if (user.emailVerified) return true;
     const providerId = user.providerData && user.providerData[0] && user.providerData[0].providerId;
-    return providerId === 'google.com';
+    if (providerId === 'google.com') return true;
+    const cached = getCachedProfile();
+    return Boolean(cached && cached.uid === user.uid && cached.adminApproved === true);
   }
 
   async function signInWithEmail(email, password) {
@@ -207,7 +210,14 @@
         try { await cred.user.reload(); } catch (e) { /* ignore */ }
       }
       const activeUser = auth.currentUser || cred.user;
-      if (!isUserEmailVerified(activeUser)) {
+      let existingProfile = null;
+      try {
+        existingProfile = await getUserProfile(activeUser.uid);
+      } catch (e) {
+        // Bỏ qua nếu Firestore chưa đọc được
+      }
+      const isApprovedByAdmin = Boolean(existingProfile && existingProfile.adminApproved === true);
+      if (!isUserEmailVerified(activeUser) && !isApprovedByAdmin) {
         await signOut();
         return {
           ok: false,
@@ -216,9 +226,9 @@
           error: `Email ${cleanEmail} chưa được xác thực. Hãy mở hộp thư (hoặc Spam) bấm vào liên kết xác nhận của Firebase, hoặc bấm "Gửi lại email xác thực".`,
         };
       }
-      let profile = null;
+      let profile = existingProfile;
       try {
-        profile = await upsertUserProfile(activeUser);
+        profile = await upsertUserProfile(activeUser, isApprovedByAdmin ? { adminApproved: true } : undefined);
       } catch (e) {
         // Không chặn đăng nhập nếu Firestore rules chưa mở
       }
@@ -315,6 +325,75 @@
       };
     } catch (err) {
       return { ok: false, error: translateError(err) };
+    }
+  }
+
+  async function adminCreateUser({ name, email, password, role, studentCode, faculty, className, phone }) {
+    if (!auth || !db) return { ok: false, error: initError || 'Firebase chưa sẵn sàng.' };
+    const cleanName = (name || '').trim();
+    const cleanEmail = (email || '').trim().toLowerCase();
+    const cleanCode = (studentCode || '').trim().toUpperCase();
+    const cleanFaculty = (faculty || '').trim();
+    const cleanClass = (className || '').trim();
+    const cleanPhone = (phone || '').trim();
+    const pwd = password || '';
+    const allowedRoles = ['student', 'staff', 'admin'];
+    const requestedRole = allowedRoles.includes(role) ? role : 'student';
+    const finalRole = isRootAdminEmail(cleanEmail) ? 'admin' : requestedRole;
+
+    if (!cleanName) return { ok: false, error: 'Vui lòng nhập họ và tên người dùng.' };
+    if (!isMuceEmail(cleanEmail)) {
+      return { ok: false, error: `Chỉ chấp nhận email có đuôi ${ALLOWED_DOMAIN}.` };
+    }
+    if (pwd.length < 6) {
+      return { ok: false, error: 'Mật khẩu phải có ít nhất 6 ký tự.' };
+    }
+    if (cleanPhone && !/^[0-9]{8,15}$/.test(cleanPhone)) {
+      return { ok: false, error: 'Số điện thoại chỉ gồm 8–15 chữ số.' };
+    }
+
+    const SECONDARY_APP_NAME = 'muceAdminCreator';
+    let secondaryApp = null;
+    let secondaryAuth = null;
+    try {
+      const existingApps = global.firebase && Array.isArray(global.firebase.apps) ? global.firebase.apps : [];
+      secondaryApp = existingApps.find((a) => a.name === SECONDARY_APP_NAME)
+        || global.firebase.initializeApp(FIREBASE_CONFIG, SECONDARY_APP_NAME);
+      secondaryAuth = secondaryApp.auth();
+
+      const cred = await secondaryAuth.createUserWithEmailAndPassword(cleanEmail, pwd);
+      if (cleanName && cred.user && typeof cred.user.updateProfile === 'function') {
+        await cred.user.updateProfile({ displayName: cleanName });
+      }
+      const nowIso = new Date().toISOString();
+      const profile = {
+        uid: cred.user.uid,
+        email: cleanEmail,
+        displayName: cleanName,
+        role: finalRole,
+        studentCode: cleanCode,
+        faculty: cleanFaculty,
+        className: cleanClass,
+        phone: cleanPhone,
+        disabled: false,
+        adminApproved: true,
+        provider: 'password',
+        lastLoginAt: nowIso,
+        createdAt: nowIso,
+      };
+      await db.collection('users').doc(cred.user.uid).set(profile, { merge: true });
+      const roleText = finalRole === 'admin' ? 'Quản trị viên' : (finalRole === 'staff' ? 'Người quản lý' : 'Học sinh / Sinh viên');
+      return {
+        ok: true,
+        profile,
+        message: `Đã tạo tài khoản ${cleanEmail} (${roleText}) và kích hoạt ngay không cần xác nhận email.`,
+      };
+    } catch (err) {
+      return { ok: false, error: translateError(err) };
+    } finally {
+      if (secondaryAuth && typeof secondaryAuth.signOut === 'function') {
+        try { await secondaryAuth.signOut(); } catch (e) { /* ignore */ }
+      }
     }
   }
 
@@ -526,6 +605,7 @@
     signInWithEmail,
     resendVerificationEmail,
     registerWithEmail,
+    adminCreateUser,
     signInWithGoogle,
     sendPasswordReset,
     changePassword,

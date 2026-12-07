@@ -2398,11 +2398,80 @@
 
           ${isAdmin ? `
             <div class="col-lg-7">
-              <div class="card shadow-sm border-0 h-100">
-                <div class="card-header-clean bg-light">
-                  <span><i class="bi bi-people-fill text-indigo me-1"></i> Phân quyền tài khoản (Firestore)</span>
-                  <span class="badge badge-soft-primary">${users.length} tài khoản</span>
+              <div class="d-flex flex-column gap-4">
+                <div class="card shadow-sm border-0">
+                  <div class="card-header-clean bg-light">
+                    <span><i class="bi bi-person-plus-fill text-primary me-1"></i> Thêm tài khoản mới (Không cần xác nhận)</span>
+                    <span class="badge badge-soft-success">Kích hoạt ngay</span>
+                  </div>
+                  <div class="card-body p-3">
+                    <form id="adminCreateUserForm">
+                      <div class="row g-2 mb-2">
+                        <div class="col-md-6">
+                          <label class="form-label small mb-1">Họ và tên <span class="text-danger">*</span></label>
+                          <input class="form-control form-control-sm" name="name" placeholder="Nguyễn Văn A" required>
+                        </div>
+                        <div class="col-md-6">
+                          <label class="form-label small mb-1">Phân quyền <span class="text-danger">*</span></label>
+                          <select class="form-select form-select-sm" name="role" required>
+                            <option value="student" selected>Học sinh / Sinh viên</option>
+                            <option value="staff">Người quản lý (Thủ thư)</option>
+                            <option value="admin">Quản trị viên (Admin)</option>
+                          </select>
+                        </div>
+                      </div>
+                      <div class="row g-2 mb-2">
+                        <div class="col-md-6">
+                          <label class="form-label small mb-1">Email MUCE (<code>@muce.edu.vn</code>) <span class="text-danger">*</span></label>
+                          <input class="form-control form-control-sm" type="email" name="email"
+                                 placeholder="ten@muce.edu.vn"
+                                 pattern="[^\\s@]+@muce\\.edu\\.vn"
+                                 title="Chỉ chấp nhận email có đuôi @muce.edu.vn" required>
+                        </div>
+                        <div class="col-md-6">
+                          <label class="form-label small mb-1">Mật khẩu (≥ 6 ký tự) <span class="text-danger">*</span></label>
+                          <input class="form-control form-control-sm" type="password" name="password" minlength="6" placeholder="••••••" required>
+                        </div>
+                      </div>
+                      <div class="row g-2 mb-3">
+                        <div class="col-md-3 col-6">
+                          <label class="form-label small mb-1">Mã SV (nếu có)</label>
+                          <input class="form-control form-control-sm" name="studentCode" placeholder="23Q74802...">
+                        </div>
+                        <div class="col-md-3 col-6">
+                          <label class="form-label small mb-1">Lớp</label>
+                          <input class="form-control form-control-sm" name="className" placeholder="D23CTC1">
+                        </div>
+                        <div class="col-md-3 col-6">
+                          <label class="form-label small mb-1">Khoa / Ngành</label>
+                          <select class="form-select form-select-sm" name="faculty">
+                            <option value="">-- Chọn khoa --</option>
+                            ${(global.MuceData.FACULTIES || []).map((f) => `<option value="${esc(f)}">${esc(f)}</option>`).join('')}
+                          </select>
+                        </div>
+                        <div class="col-md-3 col-6">
+                          <label class="form-label small mb-1">Số điện thoại</label>
+                          <input class="form-control form-control-sm" name="phone" placeholder="0912345678">
+                        </div>
+                      </div>
+                      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <small class="text-muted">
+                          <i class="bi bi-check-circle-fill text-success me-1"></i>
+                          Tài khoản tạo tại đây được kích hoạt ngay, không cần xác thực mail.
+                        </small>
+                        <button type="submit" class="btn btn-primary btn-sm px-3" ${!isFirebase ? 'disabled' : ''}>
+                          <i class="bi bi-person-plus-fill me-1"></i> Thêm tài khoản
+                        </button>
+                      </div>
+                    </form>
+                  </div>
                 </div>
+
+                <div class="card shadow-sm border-0">
+                  <div class="card-header-clean bg-light">
+                    <span><i class="bi bi-people-fill text-indigo me-1"></i> Phân quyền tài khoản (Firestore)</span>
+                    <span class="badge badge-soft-primary">${users.length} tài khoản</span>
+                  </div>
                 <div class="card-body p-0">
                   ${usersErr ? `
                     <div class="p-4">
@@ -2469,6 +2538,7 @@
                     </div>
                   `}
                 </div>
+              </div>
               </div>
             </div>
           ` : ''}

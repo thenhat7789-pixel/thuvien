@@ -577,6 +577,19 @@
         const res = await global.MuceFirebase.changePassword(vals.newPassword);
         setFlash(res.ok ? 'success' : 'danger', res.ok ? res.message : res.error);
         renderCurrentRoute();
+      } else if (form.id === 'adminCreateUserForm') {
+        e.preventDefault();
+        if (global.MuceStore.getAuth().role !== 'admin') {
+          setFlash('danger', 'Chỉ Quản trị viên mới có quyền thêm tài khoản.');
+          renderCurrentRoute();
+          return;
+        }
+        const vals = formToObject(form);
+        const btn = form.querySelector('button[type="submit"]');
+        if (btn) btn.disabled = true;
+        const res = await global.MuceFirebase.adminCreateUser(vals);
+        setFlash(res.ok ? 'success' : 'danger', res.ok ? res.message : res.error);
+        renderCurrentRoute();
       } else if (form.id === 'bookFilterForm') {
         e.preventDefault();
         const vals = formToObject(form);
@@ -983,12 +996,12 @@
       let cloudSyncedOnce = false;
       let prevFbUid = null;
       global.MuceFirebase.onAuthChange(async (fbUser) => {
-        if (fbUser && global.MuceFirebase.isUserEmailVerified && !global.MuceFirebase.isUserEmailVerified(fbUser)) {
-          return;
-        }
         const currentUid = fbUser ? fbUser.uid : null;
         if (fbUser) {
           await global.MuceFirebase.getUserProfile(fbUser.uid);
+        }
+        if (fbUser && global.MuceFirebase.isUserEmailVerified && !global.MuceFirebase.isUserEmailVerified(fbUser)) {
+          return;
         }
         const authNow = global.MuceStore.getAuth();
         if (fbUser && authNow.role === 'student') {
