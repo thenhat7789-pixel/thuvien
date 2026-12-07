@@ -1128,9 +1128,14 @@
   }
 
   // ---------- 7. AI Recommend ----------
-  function renderRecommend(state, params) {
+  function renderRecommend(state, params, auth) {
+    const isStudent = auth && auth.role === 'student';
     const members = [...state.members].sort((a, b) => a.code.localeCompare(b.code));
-    const selectedId = params.member ? Number(params.member) : (members[0]?.id || null);
+    const studentSid = isStudent ? global.MuceStore.getStudentId() : null;
+    const selectedId = isStudent
+      ? studentSid
+      : (params.member ? Number(params.member) : (members[0]?.id || null));
+    const currentMember = selectedId ? members.find((m) => m.id === selectedId) : null;
     const catMap = global.MuceStore.getCategoryMap(state);
     const recs = selectedId ? global.MuceRecommender.recommendForMember(selectedId, state) : [];
 
@@ -1156,32 +1161,46 @@
           </div>
         </div>
 
-        <div class="card mb-4 shadow-sm border-0">
-          <div class="card-body p-3">
-            <form class="row g-2 align-items-center" id="recommendForm">
-              <div class="col-auto">
-                <label class="form-label fw-bold mb-0">
-                  <i class="bi bi-person-circle text-primary me-1"></i> Chọn bạn đọc trải nghiệm:
-                </label>
+        ${isStudent ? `
+          <div class="card mb-4 shadow-sm border-0">
+            <div class="card-body p-3 d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2">
+              <div>
+                <i class="bi bi-person-check-fill text-primary me-1"></i>
+                Đề xuất sách AI dành riêng cho: <b>${esc(currentMember ? `${currentMember.name} (${currentMember.code})` : (auth.username || 'Bạn'))}</b>
               </div>
-              <div class="col-md-5">
-                <select class="form-select" name="member" id="recommendMemberSelect">
-                  <option value="">-- Chọn bạn đọc trong danh sách --</option>
-                  ${members.map((m) => `
-                    <option value="${m.id}" ${selectedId === m.id ? 'selected' : ''}>
-                      ${esc(m.code)} - ${esc(m.name)} (${esc(m.className || m.faculty || '—')})
-                    </option>
-                  `).join('')}
-                </select>
-              </div>
-              <div class="col-auto">
-                <button class="btn btn-primary" type="submit">
-                  <i class="bi bi-magic"></i> Phân tích &amp; Đề xuất
-                </button>
-              </div>
-            </form>
+              <a class="btn btn-sm btn-outline-primary" href="#student-books">
+                <i class="bi bi-journal-bookmark"></i> Quay lại mượn sách
+              </a>
+            </div>
           </div>
-        </div>
+        ` : `
+          <div class="card mb-4 shadow-sm border-0">
+            <div class="card-body p-3">
+              <form class="row g-2 align-items-center" id="recommendForm">
+                <div class="col-auto">
+                  <label class="form-label fw-bold mb-0">
+                    <i class="bi bi-person-circle text-primary me-1"></i> Chọn bạn đọc trải nghiệm:
+                  </label>
+                </div>
+                <div class="col-md-5">
+                  <select class="form-select" name="member" id="recommendMemberSelect">
+                    <option value="">-- Chọn bạn đọc trong danh sách --</option>
+                    ${members.map((m) => `
+                      <option value="${m.id}" ${selectedId === m.id ? 'selected' : ''}>
+                        ${esc(m.code)} - ${esc(m.name)} (${esc(m.className || m.faculty || '—')})
+                      </option>
+                    `).join('')}
+                  </select>
+                </div>
+                <div class="col-auto">
+                  <button class="btn btn-primary" type="submit">
+                    <i class="bi bi-magic"></i> Phân tích &amp; Đề xuất
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        `}
 
         ${recs.length ? `
           <div class="card shadow-sm border-0">
@@ -1349,10 +1368,13 @@
   function renderStudentBooks(state, member, params) {
     const today = global.MuceStore.todayISO();
     const q = (params.q || '').trim();
+    const catId = params.category ? String(params.category) : '';
     const catMap = global.MuceStore.getCategoryMap(state);
     const bookMap = global.MuceStore.getBookMap(state);
     const limit = global.MuceStore.MAX_ACTIVE_LOANS;
     const maxRenewals = global.MuceStore.MAX_RENEWALS;
+    const auth = global.MuceStore.getAuth();
+    const isFbStudent = auth && auth.loggedIn && auth.role === 'student';
 
     const myLoans = state.loans.filter((l) => l.memberId === member.id && !l.returnDate);
     const myHistory = state.loans
@@ -1372,6 +1394,9 @@
           b.author.toLowerCase().includes(ql) ||
           b.code.toLowerCase().includes(ql)
       );
+    }
+    if (catId) {
+      books = books.filter((b) => String(b.categoryId) === catId);
     }
 
     const quotaPct = Math.min(100, Math.round((myLoans.length / limit) * 100));
@@ -1406,7 +1431,7 @@
                   <i class="bi bi-stars text-warning"></i> Sách AI gợi ý
                 </a>
                 <button type="button" class="btn btn-sm btn-light" id="btnStudentLogout">
-                  <i class="bi bi-box-arrow-right"></i> Kết thúc phiên
+                  <i class="bi bi-box-arrow-right"></i> ${isFbStudent ? 'Đăng xuất' : 'Kết thúc phiên'}
                 </button>
               </div>
             </div>
@@ -1535,7 +1560,7 @@
           </div>
           <div class="card-body p-3 border-bottom">
             <form class="row g-2 align-items-center" id="studentBookFilterForm">
-              <div class="col-md-6">
+              <div class="col-md-5">
                 <div class="input-group">
                   <span class="input-group-text bg-white border-end-0 text-muted">
                     <i class="bi bi-search"></i>
@@ -1543,11 +1568,19 @@
                   <input class="form-control border-start-0 ps-0" name="q" value="${esc(q)}" placeholder="Tìm theo tên giáo trình, tác giả, mã tài liệu...">
                 </div>
               </div>
+              <div class="col-md-4">
+                <select class="form-select" name="category">
+                  <option value="">-- Tất cả Khoa / Ngành --</option>
+                  ${state.categories.map((c) => `
+                    <option value="${c.id}" ${catId === String(c.id) ? 'selected' : ''}>${esc(c.name)}</option>
+                  `).join('')}
+                </select>
+              </div>
               <div class="col-auto d-flex gap-2">
                 <button class="btn btn-primary" type="submit">
                   <i class="bi bi-search"></i> Tìm sách
                 </button>
-                ${q ? `<a class="btn btn-outline-secondary" href="#student-books">Xoá lọc</a>` : ''}
+                ${(q || catId) ? `<a class="btn btn-outline-secondary" href="#student-books">Xoá lọc</a>` : ''}
               </div>
             </form>
           </div>
@@ -2318,9 +2351,9 @@
 
   // ---------- 14. Accounts Management (Firebase Auth + Role Assignment by Admin) ----------
   function roleLabel(role) {
-    if (role === 'admin') return { text: 'Quản trị viên', cls: 'badge-soft-primary' };
-    if (role === 'staff') return { text: 'Cán bộ thư viện', cls: 'badge-soft-info' };
-    return { text: 'Sinh viên', cls: 'badge-soft-success' };
+    if (role === 'admin') return { text: 'Quản trị viên (Admin)', cls: 'badge-soft-primary' };
+    if (role === 'staff') return { text: 'Người quản lý', cls: 'badge-soft-info' };
+    return { text: 'Học sinh / Sinh viên', cls: 'badge-soft-success' };
   }
 
   function renderAccountsPage(auth, usersResult) {
@@ -2446,9 +2479,9 @@
                                 <td class="text-end text-nowrap">
                                   <div class="d-inline-flex align-items-center gap-1">
                                     <select class="form-select form-select-sm" style="width: auto;" data-set-user-role="${esc(u.uid)}" ${!isFirebase ? 'disabled' : ''}>
-                                      <option value="student" ${u.role === 'student' || !u.role ? 'selected' : ''}>Sinh viên</option>
-                                      <option value="staff" ${u.role === 'staff' ? 'selected' : ''}>Cán bộ thư viện</option>
-                                      <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Quản trị viên</option>
+                                      <option value="student" ${u.role === 'student' || !u.role ? 'selected' : ''}>Học sinh / Sinh viên</option>
+                                      <option value="staff" ${u.role === 'staff' ? 'selected' : ''}>Người quản lý</option>
+                                      <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Quản trị viên (Admin)</option>
                                     </select>
                                     ${!isSelf ? `
                                       <button type="button" class="btn btn-sm ${u.disabled ? 'btn-outline-success' : 'btn-outline-danger'} py-1 px-2"

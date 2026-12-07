@@ -132,6 +132,16 @@
     const isStaff = isStaffOrAdmin(auth);
     const isStudent = auth.loggedIn && auth.role === 'student';
 
+    const brandLink = document.querySelector('.navbar-brand');
+    if (brandLink) {
+      brandLink.setAttribute('href', isStudent ? '#student-books' : (isStaff ? '#dashboard' : '#login'));
+    }
+
+    const footerTools = document.getElementById('footerAdminTools');
+    if (footerTools) {
+      footerTools.style.display = isStaff ? '' : 'none';
+    }
+
     const navLinks = document.querySelectorAll('#mainNavLinks .nav-link');
     navLinks.forEach((link) => {
       const route = link.getAttribute('data-route');
@@ -161,8 +171,8 @@
     if (authArea) {
       if (auth.loggedIn) {
         const roleText = auth.role === 'admin'
-          ? (auth.mode === 'demo' ? 'Admin Demo' : 'Quản trị viên')
-          : (auth.role === 'staff' ? 'Cán bộ thư viện' : 'Sinh viên');
+          ? (auth.mode === 'demo' ? 'Admin Demo' : 'Quản trị viên (Admin)')
+          : (auth.role === 'staff' ? 'Người quản lý' : 'Học sinh / Sinh viên');
         authArea.innerHTML = `
           <div class="d-none d-xl-flex flex-column text-end me-2 text-white-50" style="line-height: 1.2;">
             <span class="text-white fw-bold" style="font-size: 0.85rem;">${auth.username}</span>
@@ -395,7 +405,7 @@
         if (sid) effectiveParams.member = String(sid);
       }
       document.title = 'Hệ thống Gợi ý Sách Thông minh (AI) | Thư viện MUCE';
-      appView.innerHTML = global.MuceViews.renderRecommend(state, effectiveParams);
+      appView.innerHTML = global.MuceViews.renderRecommend(state, effectiveParams, auth);
     } else if (path === 'student-register') {
       if (auth.loggedIn && auth.role === 'student') {
         const linked = global.MuceStore.syncLoggedInStudentMember(auth);
@@ -660,7 +670,7 @@
       } else if (form.id === 'studentBookFilterForm') {
         e.preventDefault();
         const vals = formToObject(form);
-        navigate(buildHash('student-books', { q: vals.q.trim() }));
+        navigate(buildHash('student-books', { q: vals.q.trim(), category: vals.category }));
       } else if (form.id === 'loanForm') {
         e.preventDefault();
         const vals = formToObject(form);
